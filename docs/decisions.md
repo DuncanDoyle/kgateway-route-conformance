@@ -79,3 +79,81 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 **Decision:** Cases whose every expectation follows from Gateway API precedence alone carry `gateway-api-core`. (our call)
 **Alternatives:** A boolean field: less flexible than feature tags.
 **Consequences:** kgateway-specific steps (regex order, weights, hostname specificity, delegation) never carry the tag.
+
+## D-014 — Public evidence contract and backend expectation (2026-11-29, phase 1; amends D-009)
+**Context:** Design review #1: a marker proves the leaf route and rule, not the listener (kgateway merges same-port listeners into one filter chain) or the delegation chain (two parents can reach one leaf).
+**Decision:** The README and design state which fields the runner proves and which are declared only. `listener` and `chain` are declared only, with a consistency check for `listener`. A case may prove `chain` with a request header per parent rule, if kgateway carries parent filters into delegated routes (inferred; checked in step 1.2). New optional `backend` expectation: Service namespace, name and port, or an allowed set for weighted rules. (our call)
+**Alternatives:** Keep `listener` as status-checked: status shows attachment, not which listener produced the entry.
+**Consequences:** Consumers weigh declared fields lower; the evidence class is in the loader API.
+
+## D-015 — Convergence gate on the serving Pod (2026-11-29, phase 1; supersedes D-011)
+**Context:** Design review #2: status and a quiet period can pass against stale or rejected RDS.
+**Decision:** One proxy Pod serves both admin reads and traffic. The gate checks status, control-plane connection, no rejected xDS updates, active listeners and route configurations updated after the last case object, healthy endpoints for expected markers, and a quiet period. A Pod restart or config change during probing discards the probes. A negative test on kind with stale RDS must not pass. (our call)
+**Alternatives:** D-011 as written: false passes on stale configuration.
+**Consequences:** The runner reads the admin API of the proxy Pod; Phase 1 needs exactly one proxy replica per Gateway.
+
+## D-016 — Proving `no-listener` (2026-11-29, phase 1; refines D-005)
+**Context:** Design review #3: client-go accepts the local socket before the remote connection, so a local close can be a tunnel failure.
+**Decision:** `no-listener` needs a remote refusal on the port-forward error stream, no active listener on that port in the same healthy Pod's config dump, and a working control request on a listening port. Tunnel failures are `setup-failed`. Both paths are tested on kind. (our call)
+**Alternatives:** Treat any close as refusal: a broken tunnel would pass.
+**Consequences:** The runner uses the port-forward error stream directly.
+
+## D-017 — Admission is part of accepting a case (2026-11-29, phase 1)
+**Context:** Design review #4: the translator input `unresolved_ref.yaml` is rejected by the v1.7.0 HTTPRoute CRD.
+**Decision:** Every case, with its marker Services, must pass a server-side dry-run apply against the pinned CRDs of each minor in range (CI `admission` job). The unresolved seed becomes `delegation-unresolved-child`, authored on the admissible e2e pattern, with a forwarding control. (our call)
+**Alternatives:** Trust kgateway's test inputs: some are translator-only and never meet an API server.
+**Consequences:** One more CI job per minor; adapted files may need small admission fixes, recorded in the case.
+
+## D-018 — Target Gateway in the request (2026-11-29, phase 1)
+**Context:** Design review #5: port and host cannot pick a proxy when two Gateways share a port.
+**Decision:** `request.gateway` names the target Gateway; required when a case has more than one. Phase 1 cases have exactly one Gateway (loader check). (our call)
+**Alternatives:** Use the expectation's Gateway: lets the asserted answer choose where the request goes.
+**Consequences:** Expectations name only the listener `sectionName` on the request's Gateway.
+
+## D-019 — Response classes (2026-11-29, phase 1)
+**Context:** Design review #6: overlapping signatures, HEAD without a body, redirects and bare 404s can mislead.
+**Decision:** Each response falls in exactly one class; overlapping signatures are rejected by the loader and an overlap at run time is `ambiguous`. Redirects are never followed. `HEAD` is not allowed in `v1alpha1`. A `no-match` that claims no fall-through needs a `control` request that proves the competing route is live. (our call)
+**Alternatives:** Mark HEAD unobservable: it would add a request kind that proves nothing.
+**Consequences:** Consumers that predict HEAD use the GET case.
+
+## D-020 — All HTTPRoutes in `createOrder` (2026-11-29, phase 1; amends D-010)
+**Context:** Design review #7: unlisted objects can straddle a second boundary and disagree with the synthetic timestamps.
+**Decision:** A case with `createOrder` lists every HTTPRoute. The runner checks the timestamps of all of them. A flip case reverses the ages and requires the winner to change. Equal-timestamp groups are run 3 times in CI. (our call)
+**Alternatives:** Model unlisted objects as equal: not what the cluster does.
+**Consequences:** Tie cases are a little longer to write.
+
+## D-021 — Verified coverage (2026-11-29, phase 1)
+**Context:** Design review #8: a case's range says where it applies, not where it was proven.
+**Decision:** `coverage.yaml`, rebuilt by CI from the runner reports and checked for differences, lists per case the exact patches and profiles where it passed. The loader's default selection returns only verified cases. (our call)
+**Alternatives:** Trust the range: a consumer on 2.3 would test against unproven expectations at `v0.1.0`.
+**Consequences:** `v0.1.0` serves 2.5 only. The first consumer's plan accepts that until Phase 2 (parent handles the consumer side).
+
+## D-022 — Capture contract for passing runs (2026-11-29, phase 1)
+**Context:** Design review #9: a config viewer needs the proxy's real config and a join to declared identity.
+**Decision:** For passing requests the runner writes a capture per case, request, patch and profile: config dump, server info, applied objects, and a join from marker to declared rule to clusters and route entries. Published per tag as a release asset with its own schema, not in the embedded corpus. Defined in Phase 1, built in Phase 2. (our call)
+**Alternatives:** Captures in the embedded corpus: large, and tied to runner details.
+**Consequences:** The config viewer gets runtime input from the first Phase 2 tag.
+
+## D-023 — One effective expectation; strict schema; older loaders skip (2026-11-29, phase 1)
+**Context:** Design review #10: overlapping overrides and loose `unprovable` declarations are ambiguous; older loaders could misread newer cases.
+**Decision:** Exactly one effective expectation per request and minor; overrides are complete and must not overlap. `unprovable` only where the loader finds the ambiguity. Closed schema; a loader that meets an unknown field or value skips the case and says "needs a newer loader". Negative and compatibility fixtures in loader tests. (our call)
+**Alternatives:** Merge overrides into `expect`: unclear for readers and consumers.
+**Consequences:** Additive schema changes need a repo minor tag.
+
+## D-024 — Module release flow (2026-11-29, phase 1; amends D-004)
+**Context:** Design review #11: a workspace build can hide a runner that depends on an older corpus.
+**Decision:** A committed `go.work` joins the modules for source CI; no `replace` in `runner/go.mod`. Release: tag root, set the runner's requirement to that tag in a release PR, check with `GOWORK=off`, tag `runner/v0.y.z`, then check external import and `go install` from the tags. The runner reports the corpus version it embeds. (our call)
+**Alternatives:** One module: rejected in D-004.
+**Consequences:** Each release is two commits and two tags.
+
+## D-025 — Multiple delegation backendRefs on one rule (2026-11-29, phase 1)
+**Context:** Design review #12: `multiple_children.yaml` has separate delegating rules and cannot stand in. kgateway's `multiple_delegates_per_rule.yaml` came with kgateway#14914 (merged 2026-11-18), after the pinned tags.
+**Decision:** No stand-in. An authored Phase 2 case covers the shape and records what the pinned tags do, with a `note` linking #14914. (our call)
+**Alternatives:** Copy the later fixture: it describes a fix the pinned tags may not have.
+**Consequences:** When a pinned patch contains #14914, the expectation may change through D-012.
+
+## D-026 — Patch pins and module path confirmed (2026-11-29, phase 1)
+**Context:** Open questions 1 and 3 of the first design draft.
+**Decision:** Pin v2.3.11, v2.4.8 and v2.5.2. The module path stays `github.com/DuncanDoyle/kgateway-route-conformance`; a move on upstream adoption is a new major path, recorded as a risk. (parent's call, 2026-11-29; the owner can override)
+**Alternatives:** v2.4.7 and v2.5.1; a neutral organisation now.
+**Consequences:** D-006's patch list is confirmed.

@@ -11,16 +11,16 @@ A neutral, versioned set of request-level cases that states how kgateway compose
 ## Phases
 
 ### Phase 1 — Schema, loader, runner and first cases on one minor
-**Status:** Design awaiting approval
+**Status:** Design revised after the cross-model review; awaiting owner approval
 **Docs:** `docs/phases/phase-1/`
 
-The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and about 12 seed cases. CI proves every seed case on kgateway v2.5.2 on kind. The first tag, `v0.1.0`, lets a consumer load the cases and run them against its own predictor.
+The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 13 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
 
 ### Phase 2 — All supported minors and the full seed corpus
 **Status:** Not started
 **Docs:** `docs/phases/phase-2/`
 
-CI runs every case on v2.3.11, v2.4.8 and v2.5.2, with per-minor overrides where the minors differ. The rest of the seed list (design §9 of Phase 1) is added, including the weighted-precedence settings profile and HTTPS listeners with SNI. Reports per minor are published as CI artifacts.
+CI runs every case on v2.3.11, v2.4.8 and v2.5.2, with per-minor overrides where the minors differ. The rest of the seed list (Phase 1 design §12) is added, including the weighted-precedence profile, HTTPS listeners with SNI and multiple delegation backendRefs on one rule. The runner builds the capture bundle (Phase 1 design §9.7) and each tag publishes it as a release asset, so config viewers get runtime input. Reports per minor are published as CI artifacts.
 
 ### Phase 3 — Consumer integration and upstream offer
 **Status:** Not started
@@ -32,5 +32,6 @@ Consumers pin a tag and run the cases in their own tests (first: Snellius route 
 
 - GRPCRoute, TLSRoute and TCPRoute cases: HTTPRoute first; the schema leaves room.
 - Policy effects (rewrite, redirect chains, auth, ext-proc): this corpus covers which rule wins, not what the rule then does.
-- Which weighted backend serves one request: out of scope; a rule's backends are one marker set.
+- Which weighted backend serves one request: out of scope; a case can only state the allowed set of backends.
 - Any route predictor in this repo: predictors belong to consumers.
+- Moving the Go module to a neutral organisation: only on upstream adoption; it is a new major module path (D-026).

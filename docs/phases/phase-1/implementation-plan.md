@@ -1,64 +1,79 @@
 # Phase 1 — Implementation plan
 
-**Status:** Written, waiting for review and approval with the design. No code before approval.
+**Status:** Revised after the cross-model design review (`reviews/design-codex.md`). Waiting for the owner's approval with the design. No code before approval.
 **Design:** `docs/phases/phase-1/design.md`
 **Base:** n/a until the first commit
 
-Phase 1 is one reviewable change per step. The steps run in order; each ends with its tests green. Sub-phases are not planned: the phase is small enough for one phase review.
+One reviewable change per step, in order; each step ends with its tests green. No sub-phases are planned: the phase is small enough for one phase review.
 
 ## Step 1.1 — Schema and loader
 
 | Item | Done when |
 |---|---|
-| `schema/v1alpha1/case.schema.json` with every field of design §4 | The schema validates the design's example and rejects a case missing a required field |
-| Root `go.mod`, `embed.go` embedding `cases/` and `schema/` | `go build ./...` passes |
-| Loader: decode, schema validation, the 9 checks of design §4.5 | One invalid fixture per check (in loader test data, not in `cases/`) fails with a message naming the case and the field |
-| Object set: case resources, Namespaces, marker Services (design §6.1), synthetic timestamps (§4.4) | Unit test: marker Services and timestamps match the design for a two-group `createOrder` |
-| Expectation per minor: override first, then `expect`; evidence class per field (§5) | Unit test over a case with a 2.5 override |
-| Public API for consumers: load all, filter by minor and feature | Example test in the package docs |
+| `schema/v1alpha1/case.schema.json`, closed (`additionalProperties: false`, closed enums), every field of design §4 | Validates the design's example; rejects a missing required field, an unknown field and `method: HEAD` |
+| Root `go.mod`, `embed.go` embedding `cases/`, `schema/` and `coverage.yaml`; committed `go.work` with the runner module | `go build ./...` passes in both modules |
+| Loader: decode, schema, the 12 checks of design §4.5 | One negative fixture per check (loader test data, not `cases/`) fails with a message naming the case and field |
+| Compatibility: unknown field or enum value skips the case with "needs a newer loader" (§4.6) | Two compatibility fixtures are reported as skipped; the rest of the load succeeds |
+| Object set: resources, Namespaces, marker Services (§6.1), synthetic timestamps (§4.4) | Unit test over a two-group `createOrder` case |
+| One effective expectation per request and minor; evidence class per field (§5.1) | Unit test with a 2.5 override; overlapping overrides rejected |
+| Coverage: read `coverage.yaml`; default selection returns verified cases only (§11.3) | Unit test: an unverified case is absent by default and present, marked, in the full listing |
 
 ## Step 1.2 — Reference runner
 
+Start with the checks the design marks "(inferred)". Each result goes into the design (the marker is removed) or becomes a design change through `decisions.md` before more runner code.
+
+| Check on v2.5.2 | Design ref |
+|---|---|
+| Proxy Pod label key; one replica by default; admin port 19000 | §9.4, §9.5 |
+| Status written on delegated child routes | §9.4 |
+| `last_updated` in the config dump is comparable with object creation times | §9.4 |
+| Refusal shape on the port-forward error stream | §9.5 |
+| A parent rule's `RequestHeaderModifier` reaches delegated child routes | §6.5 |
+| `KGW_ENABLE_ROUTE_SOURCE_METADATA` does not change matching (one case, on and off) | §7 |
+| kindnet enforces a NetworkPolicy that cuts the proxy's xDS connection (needed for the stale-RDS test) | §13 |
+
 | Item | Done when |
 |---|---|
-| `runner/` module, version file per minor (kgateway patch, chart versions, Gateway API version, echo image digest, kind node image) | Values for 2.5 match design §8 |
-| Cluster setup per (minor, profile), with its own kubeconfig file | Runs locally and in CI; the user's default kubeconfig is untouched |
-| Case setup: namespaces, marker Services, echo Pods, resources, `createOrder` with timestamp check and retry | A two-group tie fixture gets the expected timestamps |
-| Reconciliation gates (design §9.4) | A gate timeout reports which gate failed |
-| Port-forward to the proxy Pod, request send, response classification (§9.5) | Unit tests over recorded responses for each class |
-| Report (§9.6) | Report written for a run; totals add up |
-| Confirm on v2.5.2 the points the design marks (inferred): proxy Pod labels, admin port, status on delegated children, the error shape of `no-listener`, route source metadata not changing matching | Each result written into the design (replacing the "(inferred)" marker) or raised as a design change |
+| `runner/` module; a version file per minor (patch, charts, Gateway API, echo digest, kind node image) | Values for 2.5 match design §8 |
+| Cluster setup per (minor, profile) with its own kubeconfig file | Runs locally and in CI; the default kubeconfig is untouched |
+| Case setup with `createOrder` and the full timestamp check (§4.4) | A two-route tie fixture gets the checked timestamps; a forced mismatch gives `setup-failed` after 3 tries |
+| Convergence gate (§9.4) with probe invalidation | Unit tests over recorded admin output: rejected RDS and a changed `version_info` block the gate. On kind: the stale-RDS fixture does not pass |
+| Send and classify (§5.2, §9.5); no redirects | Unit tests per class, plus overlap → `ambiguous` |
+| `no-listener` proof (§9.5) | On kind: a real no-listener request passes; a tunnel failure (Pod deleted mid-run) is `setup-failed` |
+| Report (§9.6) with the corpus version from build info | Report written; totals add up; a source build reports `devel` plus commit |
 | Known-wrong fixture | The runner fails it |
 
 ## Step 1.3 — Seed cases on v2.5.2
 
 | Item | Done when |
 |---|---|
-| The 12 Phase 1 cases of design §12 | Each validates in the loader |
-| Adapted kgateway files carry `source` and a header comment with the source path and tag | Checked in review |
-| Each case run on v2.5.2 | All pass, or a mismatch is investigated: the expectation is fixed only with runner evidence and a reason (design §11.2) |
+| The 13 Phase 1 cases of design §12 | Each validates in the loader and passes admission on the v2.5.2 CRDs |
+| Adapted kgateway files: own Gateway, `parentRefs` rewritten, markers, `source`, header comment | Checked in review |
+| `delegation-unresolved-child`: the inferred `replaced` outcome | Proven on kind, or the expectation changed with runner evidence and a reason |
+| Every case run on v2.5.2 | All pass, or a mismatch is investigated; an expectation changes only with runner evidence (§11.2) |
+| `coverage.yaml` built from the run | Lists each case for v2.5.2, default profile |
 
 ## Step 1.4 — CI, docs and first tag
 
 | Item | Done when |
 |---|---|
-| Workflows `loader`, `runner-unit`, `runner (2.5, default)` (design §10), actions pinned by SHA | Green on the PR |
-| `CHANGELOG.md` with the initial case list | Present |
-| `CODEOWNERS` for `cases/` and `schema/` | Present |
-| `CONTRIBUTING.md`: how to add a case, adapt a kgateway file, and change an expectation | Present, short |
-| README status updated | Says what `v0.1.0` covers |
-| Tag `v0.1.0` and `runner/v0.1.0` | Only after every workflow on the commit passed (owner approves the tag) |
+| Workflows `loader`, `admission (2.5)`, `runner-unit`, `runner (2.5, default)`, `coverage`, `release-check` (§10); actions pinned by SHA | Green on the PR |
+| `CHANGELOG.md`, `CODEOWNERS` (`cases/`, `schema/`, `coverage.yaml`), short `CONTRIBUTING.md` (add a case, adapt a kgateway file, change an expectation) | Present |
+| README: status and what `v0.1.0` covers (2.5 only) | Updated |
+| Release flow of design §11.4: root `v0.1.0`, release PR for the runner's requirement, `runner/v0.1.0`, tag checks with `GOWORK=off` | All checks green; the owner approves each tag |
 
 ## Phase close
 
-- Cross-model phase review of `git diff <base>..HEAD` with triage.
-- Program: with the owner's approval, propose the edge in the program file, then send a `cross-repo` notice with the tag to each consumer.
+- Cross-model phase review of `git diff <base>..HEAD`, with triage.
+- Program: with the owner's approval, propose the edge in the program file, then a `cross-repo` notice with the tag to each consumer. The notice says that `v0.1.0` covers 2.5 only.
 - `phase-1-complete.md`, roadmap and status updated.
 
 ## Risks
 
 | Risk | Handling |
 |---|---|
-| A runner check that the design marks (inferred) does not hold on v2.5.2 | Step 1.2 confirms each one first; a failure changes the design through `decisions.md` before more code |
-| Proxy startup per case makes CI slow | Measure in step 1.3; if a run exceeds 30 minutes, propose a shared Gateway per batch as a design change |
-| Equal timestamps for tie groups are hard to get | Retry, then `setup-failed`; if it is common, move name ties to Phase 2 only |
+| An "(inferred)" runner fact does not hold on v2.5.2 | Step 1.2 checks them first; a failure changes the design via `decisions.md` |
+| The stale-RDS test cannot be built on kind (no NetworkPolicy enforcement) | Use another deterministic way to cut xDS; if there is none, raise it with the owner before continuing |
+| Proxy startup per case makes CI slow | Measure in step 1.3; above 30 minutes, propose a shared Gateway per batch as a design change |
+| Equal timestamps are hard to get | Not needed in Phase 1 cases; Phase 2 `tie-namespace-name` retries, then `setup-failed` |
+| Module path changes on upstream adoption | Accepted (D-026); a move is a new major path |

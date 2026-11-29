@@ -1,6 +1,22 @@
 # kgateway-route-conformance
 
-Request-level test cases that state how [kgateway](https://github.com/kgateway-dev/kgateway) composes and orders HTTP routes. Each case says: given these Kubernetes resources, this request reaches this listener, route and rule, or nothing. The expectations are checked against real kgateway releases on kind, per supported minor version.
+Request-level test cases that state how [kgateway](https://github.com/kgateway-dev/kgateway) composes and orders HTTP routes. Each case says: given these Kubernetes resources, this request reaches this route and rule (and, as declared, this listener and delegation chain), or nothing. A reference runner checks the expectations against real kgateway releases on kind, per supported minor version.
+
+## What the runner proves
+
+Not every part of an expectation can be proven by sending a request. Each checked field carries one of these evidence classes, and the loader exposes it.
+
+| Field | Evidence |
+|---|---|
+| Outcome (`match`, `no-match`, `replaced`, `no-listener`) | Proven by the response |
+| Route and rule that forward traffic | Proven: each rule sends to its own echo backend, which names itself |
+| Backend Service | Proven, the same way |
+| Route and rule that redirect or answer directly | Identified by a distinct response |
+| Rule behind kgateway's replacement response (500) | Declared only: the response is the same for every replaced rule |
+| Listener | Declared only: kgateway can merge listeners on one port, so no response shows which listener contributed the route |
+| Delegation chain | Declared only, unless the case adds a header per parent rule that the backend reflects |
+
+Declared fields are reviewed against kgateway's source when a case is written, but no run proves them. A case also says where it applies (a kgateway minor range); `coverage.yaml` says where CI actually proved it, per exact patch. By default the loader returns only proven cases.
 
 ## Why
 
@@ -10,7 +26,7 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 
 ## Status
 
-**Design.** Phase 1 design and plan are written and wait for approval. There is no code yet. See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/phase-status.md`](docs/phase-status.md).
+**Design.** Phase 1 design and plan are reviewed and revised, and wait for approval. The first tag will cover kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. There is no code yet. See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/phase-status.md`](docs/phase-status.md).
 
 ## Layout (planned)
 
@@ -18,6 +34,7 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 |---|---|
 | `schema/` | Case format as JSON Schema, versioned (`v1alpha1`) |
 | `cases/` | One directory per case: Kubernetes YAML plus `case.yaml` |
+| `coverage.yaml` | Where each case was proven: exact kgateway patch and settings profile |
 | `*.go` (root module) | Loader: decodes and validates cases, embeds the corpus. No route predictor. |
 | `runner/` | Reference runner (separate Go module): applies a case on kind, sends the requests, checks the result |
 | `docs/` | Roadmap, decisions, phase designs and plans |
