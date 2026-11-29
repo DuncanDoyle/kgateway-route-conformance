@@ -2,9 +2,9 @@
 
 **Status:** Revised after the cross-model design review (`reviews/design-codex.md`, 12 findings, all accepted; "review #n" below). Waiting for the owner's approval. No code before approval.
 **Date:** 2026-11-29
-**Base:** n/a until the first commit (setup docs committed locally as `ca95d5b`, not pushed)
+**Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
-**Decisions:** D-001 … D-026 in `docs/decisions.md`
+**Decisions:** D-001 … D-027 in `docs/decisions.md`
 **kgateway refs:** at the tags named. Every kgateway path in this document was checked with `gh api repos/kgateway-dev/kgateway/contents/<path>?ref=<tag>` on 2026-11-29.
 
 Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 2026-11-29)" is a call by the coordinating session that the owner can override; "(our call)" is a decision this design makes; "(inferred)" is a fact or behaviour this design assumes but did not verify. Plan step 1.2 confirms every "(inferred)" runner fact on v2.5.2 before more runner code is written.
@@ -18,7 +18,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-003 | Declared rule identity comes from marker Services served by the upstream Gateway API echo image | (our call) | §6 |
 | D-004, D-024 | Two Go modules; source CI joins them with `go.work`; the released runner requires the matching root tag | (our call; review #11) | §3.2, §11.4 |
 | D-005, D-016 | Port-forward to the proxy Pod; `no-listener` needs a remote refusal plus no active listener on that port | (our call; review #3) | §9.5 |
-| D-006, D-026 | Minors 2.3, 2.4, 2.5 (user, 2026-11-28); patches v2.3.11, v2.4.8, v2.5.2 (parent's call, 2026-11-29). Phase 1 proves v2.5.2 only. | mixed | §8 |
+| D-006, D-026, D-027 | Minors 2.3, 2.4, 2.5 (user, 2026-11-28); patches v2.3.11, v2.4.8, v2.5.2 (confirmed by the user, 2026-11-29). Phase 1 proves v2.5.2 only. | (user) | §8 |
 | D-007 | Settings are allow-listed `KGW_*` names; one install per settings profile | (our call) | §7 |
 | D-008 | HTTP listeners only in Phase 1 | (our call) | §4 |
 | D-009, D-014 | Public evidence contract: what the runner proves and what is declared only; optional backend expectation | (our call; review #1) | §5 |
@@ -33,6 +33,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-012 | Expectations change only with runner evidence, never for a consumer | (our call; from the first consumer's design) | §11 |
 | D-013 | Feature tag `gateway-api-core` | (our call) | §4.1 |
 | D-025 | Multiple delegation backendRefs on one rule: an authored case in Phase 2, no stand-in | (our call; review #12) | §12 |
+| D-027 | Chain evidence is an opt-in, only where the chain is ambiguous; captures built in Phase 2 | (user, 2026-11-29) | §6.5, §9.7 |
 
 ## 1. Intent and why
 
@@ -85,7 +86,7 @@ go.work                            joins both modules for source builds and CI (
 CHANGELOG.md                       lists every expectation change (§11)
 ```
 
-**Two modules (D-004).** Consumers import only the root module, which depends on a YAML decoder and a JSON Schema validator, not on Kubernetes client libraries. The runner module brings client-go, Helm and kind, and is tagged `runner/v0.y.z`. Root module path: `github.com/DuncanDoyle/kgateway-route-conformance` (parent's call, 2026-11-29). If kgateway adopts the repo, the move is a new module path and a new major version; consumers then change their import once. This is a known risk, accepted.
+**Two modules (D-004).** Consumers import only the root module, which depends on a YAML decoder and a JSON Schema validator, not on Kubernetes client libraries. The runner module brings client-go, Helm and kind, and is tagged `runner/v0.y.z`. Root module path: `github.com/DuncanDoyle/kgateway-route-conformance` (user, 2026-11-29; D-027). If kgateway adopts the repo, the move is a new module path and a new major version; consumers then change their import once. This is a known risk, accepted.
 
 ## 4. Case format, `v1alpha1`
 
@@ -263,6 +264,8 @@ If two declared rules share a marker, the runner cannot tell them apart. The loa
 A case can prove the delegation chain: each delegating parent rule gets a `RequestHeaderModifier` filter that adds its own header, `x-rc-via-<namespace>-<name>-<rule>: "1"`. The echo reflects request headers, so the set of headers shows which parent rules the request passed through. Distinct names per parent rule avoid conflicts between levels.
 
 This works only if kgateway applies a parent rule's request header filter to the routes of its delegated children (inferred; step 1.2 checks it on v2.5.2). If it does not, the option is dropped and `chain` stays declared only. A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
+
+Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only.
 
 ## 7. Settings and profiles
 
@@ -489,8 +492,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 
 ## 14. Open questions for the owner
 
-1. **Chain evidence (§6.5).** Proving a delegation chain needs an extra header filter on each parent rule, which kgateway's own files do not have. Allow that in cases that opt in, or keep `chain` declared only everywhere?
-2. **Captures in Phase 2 (§9.7).** The capture contract is defined now but built in Phase 2, so `v0.1.0` gives the config viewer no runtime input yet. Accept?
+None. The owner answered the questions of this section on 2026-11-29 (D-027): chain evidence is an opt-in where the chain is ambiguous, captures are built in Phase 2, and D-026 stands.
 
 ## 15. Left to the builder
 
