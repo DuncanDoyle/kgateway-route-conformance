@@ -1,0 +1,6 @@
+# Local scratch files of agents and tools
+.agents-tmp/
+
+# Build output and local cluster files
+/bin/
+*.kubeconfig
