@@ -157,3 +157,12 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 **Decision:** Pin v2.3.11, v2.4.8 and v2.5.2. The module path stays `github.com/DuncanDoyle/kgateway-route-conformance`; a move on upstream adoption is a new major path, recorded as a risk. (parent's call, 2026-11-29; the owner can override)
 **Alternatives:** v2.4.7 and v2.5.1; a neutral organisation now.
 **Consequences:** D-006's patch list is confirmed.
+
+## D-027 — Owner answers on the Phase 1 design (2026-11-29, phase 1)
+**Context:** Design §14 open questions and the parent's calls in D-026.
+**Decision:** (user, 2026-11-29)
+1. Chain evidence (§6.5) is allowed as an opt-in, used only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level. Every other case keeps `chain` declared only.
+2. Captures (D-022) are built in Phase 2; `v0.1.0` gives config viewers no runtime input.
+3. D-026 is confirmed: patches v2.3.11, v2.4.8 and v2.5.2; the module path stays `github.com/DuncanDoyle/kgateway-route-conformance`.
+**Alternatives:** Chain declared only everywhere: no case could catch a tool that shows the wrong parent. Chain evidence in every case: cases move away from kgateway's own files where nothing is ambiguous.
+**Consequences:** `delegation-multiple-parents` is the first case to use `chain-evidence`. If step 1.2 shows that a parent's header filter does not reach child routes, the option is dropped as §6.5 says.
