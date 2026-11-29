@@ -1,0 +1,15 @@
+Check 7: a rule index out of range.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: An expectation names rule 5 of a route with one rule.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: prefix
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: prefix}
+      rule: {index: 5}

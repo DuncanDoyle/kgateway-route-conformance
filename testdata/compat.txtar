@@ -1,0 +1,39 @@
+Compatibility fixtures, overlaid on base: a case with an unknown field and one with
+an unknown enum value. Both are skipped; base still loads.
+
+-- cases/newer-field/case.yaml --
+schemaVersion: v1alpha1
+name: newer-field
+description: Uses a request field a newer loader knows.
+kgateway: {min: "2.5"}
+resources: [gateway.yaml]
+requests:
+  - name: tls
+    request: {port: 8443, host: example.com, path: /, sni: example.com}
+    expect: {outcome: no-match}
+-- cases/newer-field/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/newer-value/case.yaml --
+schemaVersion: v1alpha1
+name: newer-value
+description: Uses a scheme a newer loader knows.
+kgateway: {min: "2.5"}
+resources: [gateway.yaml]
+requests:
+  - name: tls
+    request: {port: 8443, host: example.com, path: /, scheme: https}
+    expect: {outcome: no-match}
+-- cases/newer-value/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}

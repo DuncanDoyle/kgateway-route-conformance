@@ -1,0 +1,15 @@
+Check 11: an override without a reason.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: An override without a reason.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+    overrides:
+      - minors: ["2.5"]
+        expect: {outcome: no-match}

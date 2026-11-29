@@ -1,0 +1,19 @@
+Check 12: a no-match request in a no-fallthrough case without a control.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A no-fallthrough claim without a control.
+kgateway: {min: "2.3"}
+features: [no-fallthrough]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: prefix
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: prefix}
+      rule: {index: 0}
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}

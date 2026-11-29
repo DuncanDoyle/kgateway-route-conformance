@@ -1,0 +1,12 @@
+Check 2: a request names a Gateway that is not in the case.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A request to a Gateway that does not exist.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {gateway: {namespace: infra, name: other}, port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}

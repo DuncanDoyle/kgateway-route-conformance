@@ -1,0 +1,16 @@
+Check 5: a request declares unprovable while its evidence is unique.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: Unprovable declared on a rule with its own marker.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: prefix
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: prefix}
+      rule: {index: 0}
+      unprovable: {reason: no reason}

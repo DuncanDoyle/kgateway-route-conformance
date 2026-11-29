@@ -1,0 +1,38 @@
+Check 6: a 404 signature that a bare 404 also meets.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A direct response signature that looks like a bare 404.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: infra, name: exact}
+    rule: {index: 1}
+    signature: {status: 404, headers: {server: envoy}}
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+-- cases/base/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: prefix, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      backendRefs: [{name: prefix-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: exact, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /b}}]
+      backendRefs: [{name: exact-r0, port: 8000}]
+    - matches: [{path: {type: Exact, value: /gone}}]
+      filters:
+        - type: ExtensionRef
+          extensionRef: {group: gateway.kgateway.dev, kind: DirectResponse, name: gone}
