@@ -62,19 +62,10 @@ type Verification struct {
 	Profile string `yaml:"profile"`
 }
 
-// Minor returns the patch's minor, such as "2.5".
-func (v Verification) Minor() string {
-	parts := strings.SplitN(strings.TrimPrefix(v.Patch, "v"), ".", 3)
-	if len(parts) < 2 {
-		return ""
-	}
-	return parts[0] + "." + parts[1]
-}
-
 // Listing is one case of [Corpus.List], marked verified or not.
 type Listing struct {
 	Case *Case
-	// Verified is true when CI proved the case on the minor and the case's profile.
+	// Verified is true when CI proved the case on the minor's pinned patch and the case's profile.
 	Verified bool
 }
 
@@ -88,6 +79,9 @@ func Load() (*Corpus, error) {
 // validated against the schema embedded in this module. Every rejected case is
 // returned as a [*CaseError] in one joined error; skipped cases are not errors.
 func LoadFS(fsys fs.FS) (*Corpus, error) {
+	if _, err := pinnedPatches(); err != nil {
+		return nil, err
+	}
 	entries, err := fs.ReadDir(fsys, "cases")
 	if err != nil {
 		return nil, fmt.Errorf("read cases: %w", err)
@@ -121,7 +115,7 @@ func LoadFS(fsys fs.FS) (*Corpus, error) {
 	return c, nil
 }
 
-// Cases returns every loaded case, in name order.
+// Cases returns every loaded case, in name order. Cases are shared, read-only data.
 func (c *Corpus) Cases() []*Case { return c.cases }
 
 // Skipped returns the cases that need a newer loader.
@@ -136,8 +130,8 @@ func (c *Corpus) Case(name string) (*Case, bool) {
 	return c.cases[i], true
 }
 
-// Select returns the cases verified on minor and profile: the default selection for
-// a consumer. An empty profile means [DefaultProfile].
+// Select returns the cases verified on minor's pinned patch ([PinnedPatch]) and
+// profile: the default selection for a consumer. An empty profile means [DefaultProfile].
 func (c *Corpus) Select(minor, profile string) []*Case {
 	if profile == "" {
 		profile = DefaultProfile
@@ -163,12 +157,13 @@ func (c *Corpus) List(minor string) []Listing {
 	return out
 }
 
-// Coverage returns the verifications recorded for a case in coverage.yaml.
-func (c *Corpus) Coverage(name string) []Verification { return c.coverage[name] }
+// Coverage returns a copy of the verifications recorded for a case in coverage.yaml.
+func (c *Corpus) Coverage(name string) []Verification { return slices.Clone(c.coverage[name]) }
 
 func (c *Corpus) verified(cs *Case, minor string) bool {
 	return slices.ContainsFunc(c.coverage[cs.Name], func(v Verification) bool {
-		return v.Minor() == minor && v.Profile == cs.Profile
+		pinned, ok := PinnedPatch(minor)
+		return ok && v.Patch == pinned && v.Profile == cs.Profile
 	})
 }
 
@@ -194,7 +189,7 @@ func compareMinors(a, b string) int {
 }
 
 func (r MinorRange) contains(minor string) bool {
-	if _, _, ok := parseMinor(minor); !ok {
+	if !minorPattern.MatchString(minor) {
 		return false
 	}
 	if compareMinors(minor, r.Min) < 0 {

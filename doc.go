@@ -16,16 +16,17 @@
 //
 // # Newer cases
 //
-// The schema is closed. When a case fails it, the loader sorts each failure:
+// The schema is closed, except the settings and header maps. When a case fails
+// it, the loader sorts each failure:
 //
-//   - an unknown field, an unknown value of a closed enum, or an unknown
+//   - an unknown field, an unknown string value of a closed enum, or an unknown
 //     schemaVersion is "unknown to this loader": a newer loader may accept it;
+//     so is a well-formed KGW_* settings key outside the allow-list;
 //   - anything else (a missing field, a wrong type, a pattern or range failure,
 //     or a value v1alpha1 forbids, such as method HEAD) is "invalid".
 //
-// A case with any unknown failure is skipped with "needs a newer loader" and the
-// field names, since a newer schema may relax other rules next to a new field; the
-// rest of the load succeeds. Otherwise a failing case is rejected and fails the load,
-// as is a case with a forbidden value. An enum failure counts as unknown only when
-// the value is a string, so a number where a string is expected stays invalid.
+// A case is skipped with "needs a newer loader" and the field names only when
+// every invalid failure is at or under an unknown field or value (an unknown
+// schemaVersion covers the whole case). Otherwise it is rejected and fails the
+// load; the rest of a load with skips succeeds.
 package routeconformance

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,8 +36,13 @@ type ruleKey struct {
 // settingsAllowList holds the allowed settings keys and their values (design §7).
 var settingsAllowList = map[string][]string{
 	"KGW_WEIGHTED_ROUTE_PRECEDENCE": {"true", "false"},
-	"KGW_VALIDATION_MODE":           {"STANDARD", "STRICT"},
 }
+
+// runnerSetting is set by the runner on every install, never by a case.
+const runnerSetting = "KGW_ENABLE_ROUTE_SOURCE_METADATA"
+
+// chainHeaderPrefix starts every chain evidence header; requests may not set it.
+const chainHeaderPrefix = "x-rc-via-"
 
 // namedProfiles maps settings to the profile names the design uses.
 var namedProfiles = map[string]map[string]string{
@@ -138,6 +144,12 @@ func (b *builder) deriveMarkers() {
 			b.ambiguous[k] = fmt.Sprintf("marker %s is shared by %d rules", m, len(keys))
 		}
 	}
+	for i, m := range b.markers {
+		for _, k := range users[ObjectRef{Namespace: m.Namespace, Name: m.Name}] {
+			name := b.routes[k.route].rules[k.index].name
+			b.markers[i].Owners = append(b.markers[i].Owners, RuleID{Route: k.route, Rule: RuleRef{Index: k.index, Name: name}})
+		}
+	}
 	b.out.Markers = b.markers
 }
 
@@ -192,10 +204,8 @@ func (b *builder) checkNonForwarding() {
 			b.errs.add(4, field+".rule", "the rule forwards or delegates, so it is not non-forwarding")
 		}
 		listed[key] = true
-		sig := Signature{Status: nf.Signature.Status, BodyContains: nf.Signature.BodyContains, Headers: map[string]string{}}
-		for k, v := range nf.Signature.Headers {
-			sig.Headers[strings.ToLower(k)] = v
-		}
+		sig := Signature{Status: nf.Signature.Status, BodyContains: nf.Signature.BodyContains,
+			Headers: b.lowerHeaders(field+".signature.headers", nf.Signature.Headers)}
 		if msg := sig.checkAgainstDefaults(); msg != "" {
 			b.errs.add(6, field+".signature", msg)
 		}
@@ -227,30 +237,22 @@ const replacementBody = "invalid route configuration detected and replaced with 
 // defaultHeaders are headers a bare 404 or the replacement response may carry.
 var defaultHeaders = map[string]bool{"date": true, "server": true, "content-length": true, "content-type": true}
 
-// conditions returns the signature as a set of conditions.
-func (s Signature) conditions() map[string]bool {
-	c := map[string]bool{fmt.Sprintf("status=%d", s.Status): true}
-	for k, v := range s.Headers {
-		c["header:"+k+"="+v] = true
+// implies reports whether every response that meets s also meets o.
+func (s Signature) implies(o Signature) bool {
+	if s.Status != o.Status {
+		return false
 	}
-	if s.BodyContains != "" {
-		c["body~"+s.BodyContains] = true
+	for k, v := range o.Headers {
+		if sv, ok := s.Headers[k]; !ok || sv != v {
+			return false
+		}
 	}
-	return c
+	return strings.Contains(s.BodyContains, o.BodyContains)
 }
 
-// overlaps reports whether one signature's conditions are a subset of the other's.
+// overlaps reports whether one signature implies the other, so a response can meet both.
 func (s Signature) overlaps(o Signature) bool {
-	subset := func(a, c map[string]bool) bool {
-		for k := range a {
-			if !c[k] {
-				return false
-			}
-		}
-		return true
-	}
-	a, c := s.conditions(), o.conditions()
-	return subset(a, c) || subset(c, a)
+	return s.implies(o) || o.implies(s)
 }
 
 // checkAgainstDefaults rejects a 404 or 500 signature that a bare 404 or kgateway's
@@ -304,16 +306,41 @@ func (b *builder) checkCreateOrder() {
 func (b *builder) checkSettings() string {
 	s := b.raw.Settings
 	for _, k := range slices.Sorted(maps.Keys(s)) {
-		allowed, ok := settingsAllowList[k]
-		if !ok {
-			b.errs.add(9, "settings."+k, "not in the settings allow-list")
+		if k == runnerSetting {
+			b.errs.add(9, "settings."+k, "the runner sets this key; a case must not")
 			continue
 		}
-		if !slices.Contains(allowed, s[k]) {
+		allowed, ok := settingsAllowList[k]
+		if ok && !slices.Contains(allowed, s[k]) {
 			b.errs.add(9, "settings."+k, fmt.Sprintf("value %q is not one of %s", s[k], strings.Join(allowed, ", ")))
 		}
 	}
 	return profileName(s)
+}
+
+// unknownSettings returns the KGW_* keys this loader does not know, as field paths.
+// A newer loader may know them, so the case is skipped, not rejected.
+func unknownSettings(s map[string]string) []string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		if _, ok := settingsAllowList[k]; !ok && k != runnerSetting {
+			out = append(out, "settings."+k)
+		}
+	}
+	return out
+}
+
+// lowerHeaders lower-cases header names and rejects names that differ only by case.
+func (b *builder) lowerHeaders(field string, h map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, k := range slices.Sorted(maps.Keys(h)) {
+		lk := strings.ToLower(k)
+		if _, dup := out[lk]; dup {
+			b.errs.add(0, field+"."+k, "header names differ only by case")
+		}
+		out[lk] = h[k]
+	}
+	return out
 }
 
 // profileName names the install a settings map needs: "default" when empty, a
@@ -353,6 +380,11 @@ func (b *builder) buildRequests() {
 		}
 		if req.Scheme == "" {
 			req.Scheme = "http"
+		}
+		for k := range b.lowerHeaders(field+".request.headers", q.Headers) {
+			if strings.HasPrefix(k, chainHeaderPrefix) {
+				b.errs.add(0, field+".request.headers."+k, "headers starting with x-rc-via- are reserved for chain evidence")
+			}
 		}
 		gw := b.requestGateway(field, q.Gateway)
 		if gw != nil {
@@ -468,9 +500,25 @@ func (b *builder) expectation(field string, req *Request, gw *gateway, re rawExp
 	}
 
 	switch {
+	case e.Unprovable != "":
+		// The runner checks only the outcome of an unprovable request (§6.4).
+		e.Evidence = Evidence{Outcome: EvidenceProven}
+		if e.Route != nil {
+			e.Evidence.Route, e.Evidence.Rule = EvidenceDeclared, EvidenceDeclared
+		}
+		if len(e.Backends) > 0 {
+			e.Evidence.Backend = EvidenceDeclared
+		}
+		if e.Listener != "" {
+			e.Evidence.Listener = EvidenceDeclared
+		}
+		if len(e.Chain) > 0 {
+			e.Evidence.Chain = EvidenceDeclared
+		}
+		return e
 	case e.Outcome == OutcomeMatch && ru != nil && ru.kind == ruleNonForwarding:
 		e.Evidence.Route, e.Evidence.Rule = EvidenceIdentifiedByResponse, EvidenceIdentifiedByResponse
-	case e.Outcome == OutcomeMatch && e.Unprovable == "":
+	case e.Outcome == OutcomeMatch:
 		e.Evidence.Route, e.Evidence.Rule = EvidenceProven, EvidenceProven
 	case e.Route != nil:
 		e.Evidence.Route, e.Evidence.Rule = EvidenceDeclared, EvidenceDeclared
@@ -483,66 +531,119 @@ func (b *builder) expectation(field string, req *Request, gw *gateway, re rawExp
 	}
 	if len(e.Chain) > 0 {
 		e.Evidence.Chain = EvidenceDeclared
-		if b.out.HasFeature("chain-evidence") {
+		if b.out.HasFeature(featureChainEvidence) {
 			e.Evidence.Chain = EvidenceProvenByHeader
 		}
 	}
 	return e
 }
 
-// chain resolves a delegation chain (check 7) and, with the chain-evidence feature,
-// requires each parent rule on it to add its x-rc-via header (§6.5).
-func (b *builder) chain(field string, chain []string, leaf *ObjectRef) []ObjectRef {
-	var out []ObjectRef
-	var prev *route
+const featureChainEvidence = "chain-evidence"
+
+// chain resolves a delegation chain (check 7). With the chain-evidence feature it
+// also needs an eligible chain whose parent entries name rules that add their
+// x-rc-via header (§6.5, D-028).
+func (b *builder) chain(field string, chain []string, leaf *ObjectRef) []ChainEntry {
+	evidence := b.out.HasFeature(featureChainEvidence)
+	out := make([]ChainEntry, len(chain))
+	routes := make([]*route, len(chain))
 	for i, s := range chain {
-		ns, name, _ := strings.Cut(s, "/")
-		ref := ObjectRef{Namespace: ns, Name: name}
-		out = append(out, ref)
-		rt, ok := b.routes[ref]
+		ef := fmt.Sprintf("%s[%d]", field, i)
+		ns, rest, _ := strings.Cut(s, "/")
+		name, idx, named := strings.Cut(rest, "#")
+		out[i].Route = ObjectRef{Namespace: ns, Name: name}
+		rt, ok := b.routes[out[i].Route]
 		if !ok {
-			b.errs.add(7, fmt.Sprintf("%s[%d]", field, i), fmt.Sprintf("HTTPRoute %s is not in the case", s))
-			prev = nil
+			b.errs.add(7, ef, fmt.Sprintf("HTTPRoute %s/%s is not in the case", ns, name))
 			continue
 		}
-		if prev != nil {
-			b.checkLink(fmt.Sprintf("%s[%d]", field, i), prev, rt)
+		routes[i] = rt
+		last := i == len(chain)-1
+		switch {
+		case named && last:
+			b.errs.add(7, ef, "the last entry is the matched route; name its rule in rule, not here")
+		case named:
+			n, _ := strconv.Atoi(idx)
+			if n >= len(rt.rules) {
+				b.errs.add(7, ef, fmt.Sprintf("route %s has %d rules", rt.obj.ref, len(rt.rules)))
+				continue
+			}
+			out[i].Rule = &RuleRef{Index: n, Name: rt.rules[n].name}
+		case !last && evidence:
+			b.errs.add(7, ef, "with chain-evidence every parent entry names its rule as namespace/name#index")
 		}
-		prev = rt
 	}
-	if leaf != nil && out[len(out)-1] != *leaf {
-		b.errs.add(7, field, fmt.Sprintf("the chain ends at %s, not at the expected route %s", out[len(out)-1], *leaf))
+	for i := 0; i+1 < len(chain); i++ {
+		if routes[i] != nil && routes[i+1] != nil {
+			b.checkLink(fmt.Sprintf("%s[%d]", field, i), routes[i], out[i].Rule, routes[i+1], &out[i])
+		}
+	}
+	if leaf != nil && out[len(out)-1].Route != *leaf {
+		b.errs.add(7, field, fmt.Sprintf("the chain ends at %s, not at the expected route %s", out[len(out)-1].Route, *leaf))
+	}
+	if evidence && !b.chainEligible(routes) {
+		b.errs.add(0, field, "chain-evidence needs more than one delegation level, or a child that several parent rules select")
 	}
 	return out
 }
 
-func (b *builder) checkLink(field string, parent, child *route) {
-	found := false
-	for _, ru := range parent.rules {
+// checkLink checks that the parent (or its named rule) delegates to the child and,
+// with chain-evidence, that the named rule adds its evidence header.
+func (b *builder) checkLink(field string, parent *route, named *RuleRef, child *route, entry *ChainEntry) {
+	if named != nil {
+		ru := parent.rules[named.Index]
 		if ru.kind != ruleDelegating || !ru.delegatesTo(child) {
-			continue
+			b.errs.add(7, field, fmt.Sprintf("rule %d of %s does not delegate to %s", named.Index, parent.obj.ref, child.obj.ref))
+			return
 		}
-		found = true
-		if !b.out.HasFeature("chain-evidence") {
-			continue
+		if b.out.HasFeature(featureChainEvidence) {
+			h := chainHeader(parent.obj.ref, ru.index)
+			entry.Header = h
+			if ru.headers[h] != "1" {
+				b.errs.add(0, fmt.Sprintf("%s spec.rules[%d]", parent.obj.field, ru.index),
+					fmt.Sprintf("chain-evidence needs a RequestHeaderModifier that adds %s: \"1\"", h))
+			}
 		}
-		h := chainHeader(parent.obj.ref, ru.index)
-		if ru.headers[h] != "1" {
-			b.errs.add(0, fmt.Sprintf("%s spec.rules[%d]", parent.obj.field, ru.index),
-				fmt.Sprintf("chain-evidence needs a RequestHeaderModifier that adds %s: \"1\"", h))
-		}
+		return
 	}
-	if !found {
+	if !slices.ContainsFunc(parent.rules, func(ru *rule) bool { return ru.kind == ruleDelegating && ru.delegatesTo(child) }) {
 		b.errs.add(7, field, fmt.Sprintf("no rule of %s delegates to %s", parent.obj.ref, child.obj.ref))
 	}
 }
 
-// chainHeader is the header a delegating parent rule adds for chain evidence (§6.5).
-func chainHeader(route ObjectRef, index int) string {
-	return fmt.Sprintf("x-rc-via-%s-%s-%d", route.Namespace, route.Name, index)
+// chainEligible reports whether a chain may use chain evidence (D-027, D-028): more
+// than one delegation level, or a child that more than one parent rule selects.
+func (b *builder) chainEligible(chain []*route) bool {
+	if len(chain) > 2 {
+		return true
+	}
+	for _, child := range chain[1:] {
+		if child == nil {
+			continue
+		}
+		n := 0
+		for _, ref := range b.routeOrder {
+			for _, ru := range b.routes[ref].rules {
+				if ru.kind == ruleDelegating && ru.delegatesTo(child) {
+					n++
+				}
+			}
+		}
+		if n > 1 {
+			return true
+		}
+	}
+	return false
 }
 
-// checkControls applies check 12 and checks that every control names a match request.
+// chainHeader is the header a delegating parent rule adds for chain evidence (§6.5).
+// Namespaces have no dots, so two rules never share a header.
+func chainHeader(route ObjectRef, index int) string {
+	return fmt.Sprintf("%s%s.%s.%d", chainHeaderPrefix, route.Namespace, route.Name, index)
+}
+
+// checkControls applies check 12 per minor: wherever a request expects no-match,
+// its control must expect match on the same minor.
 func (b *builder) checkControls() {
 	byName := map[string]*Request{}
 	for _, r := range b.out.Requests {
@@ -551,22 +652,55 @@ func (b *builder) checkControls() {
 	noFallthrough := b.out.HasFeature("no-fallthrough")
 	for i, r := range b.out.Requests {
 		field := fmt.Sprintf("requests[%d].control", i)
-		if r.Control == "" {
-			if noFallthrough && slices.ContainsFunc(r.all(), func(e Expectation) bool { return e.Outcome == OutcomeNoMatch }) {
-				b.errs.add(12, field, "a no-match request in a no-fallthrough case needs a control")
-			}
+		c, ok := byName[r.Control]
+		if r.Control != "" && (!ok || c == r) {
+			b.errs.add(12, field, fmt.Sprintf("control %q is not another request in this case", r.Control))
 			continue
 		}
-		c, ok := byName[r.Control]
-		if !ok || c == r || slices.ContainsFunc(c.all(), func(e Expectation) bool { return e.Outcome != OutcomeMatch }) {
-			b.errs.add(12, field, fmt.Sprintf("control %q is not a match request in this case", r.Control))
+		for _, m := range b.representativeMinors(r, c) {
+			e, _ := r.Expectation(m)
+			if e.Outcome != OutcomeNoMatch {
+				continue
+			}
+			if c == nil {
+				if noFallthrough {
+					b.errs.add(12, field, fmt.Sprintf("a no-match request in a no-fallthrough case needs a control (minor %s)", m))
+					break
+				}
+				continue
+			}
+			if ce, _ := c.Expectation(m); ce.Outcome != OutcomeMatch {
+				b.errs.add(12, field, fmt.Sprintf("control %q is not a match request on minor %s", r.Control, m))
+				break
+			}
 		}
 	}
 }
 
-// all returns the base expectation and every override.
-func (r *Request) all() []Expectation {
-	return append([]Expectation{r.expect}, r.overrides...)
+// representativeMinors returns one minor per distinct pair of effective
+// expectations of r and c: the case's min, each override minor, and the minor
+// after each override minor, all within range.
+func (b *builder) representativeMinors(r, c *Request) []string {
+	rng := b.raw.Kgateway
+	cands := []string{rng.Min}
+	for _, req := range []*Request{r, c} {
+		if req == nil {
+			continue
+		}
+		for _, o := range req.overrides {
+			for _, m := range o.Minors {
+				major, minor, _ := parseMinor(m)
+				cands = append(cands, m, fmt.Sprintf("%d.%d", major, minor+1))
+			}
+		}
+	}
+	var out []string
+	for _, m := range cands {
+		if rng.contains(m) && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // buildObjects assembles the object set with synthetic timestamps (§4.4, §6.1).
@@ -615,7 +749,7 @@ func (b *builder) buildObjects() {
 			"spec": map[string]any{
 				"selector": map[string]any{EchoLabelKey: EchoLabelValue},
 				"ports": []any{map[string]any{
-					"name": "http", "protocol": "TCP", "port": m.Port, "targetPort": m.TargetPort,
+					"name": "http", "protocol": "TCP", "port": int64(m.Port), "targetPort": int64(m.TargetPort),
 				}},
 			},
 		})

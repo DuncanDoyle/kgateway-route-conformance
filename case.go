@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-// Case is one validated case: its object set and its requests.
+// Case is one validated case: its object set and its requests. A Case and all it
+// holds are shared by every caller of the corpus; treat them as read-only.
 type Case struct {
 	// Name is the case name, equal to its directory under cases/.
 	Name string
@@ -110,6 +111,8 @@ type Marker struct {
 	Port int
 	// TargetPort is the echo container port, unique within the namespace.
 	TargetPort int
+	// Owners are the rules that forward to the marker; more than one makes them unprovable.
+	Owners []RuleID
 }
 
 // Labels of the derived objects.
@@ -165,10 +168,10 @@ func (r *Request) Expectation(minor string) (Expectation, bool) {
 	}
 	for _, o := range r.overrides {
 		if slices.Contains(o.Minors, minor) {
-			return o, true
+			return o.clone(), true
 		}
 	}
-	return r.expect, true
+	return r.expect.clone(), true
 }
 
 // Outcome is the result class of a request.
@@ -196,7 +199,7 @@ type Expectation struct {
 	// Listener is the sectionName on the request's Gateway.
 	Listener string
 	// Chain is the delegation chain from the root route to Route.
-	Chain []ObjectRef
+	Chain []ChainEntry
 	// Unprovable holds the reason when the case declares the rule cannot be told apart.
 	Unprovable string
 	Note       string
@@ -224,4 +227,46 @@ const (
 // Evidence holds the evidence class per expectation field; empty for a field that is not set.
 type Evidence struct {
 	Outcome, Route, Rule, Backend, Listener, Chain EvidenceClass
+}
+
+// RuleID names one rule of one HTTPRoute.
+type RuleID struct {
+	Route ObjectRef
+	Rule  RuleRef
+}
+
+// ChainEntry is one route of a delegation chain.
+type ChainEntry struct {
+	Route ObjectRef
+	// Rule is the parent's delegating rule when the case names it; nil for the last entry.
+	Rule *RuleRef
+	// Header is the evidence header the parent rule adds, set in chain-evidence cases.
+	Header string
+}
+
+// clone returns a copy that shares nothing with e.
+func (e Expectation) clone() Expectation {
+	if e.Route != nil {
+		r := *e.Route
+		e.Route = &r
+	}
+	if e.Rule != nil {
+		r := *e.Rule
+		e.Rule = &r
+	}
+	e.Backends = slices.Clone(e.Backends)
+	e.Minors = slices.Clone(e.Minors)
+	chain := make([]ChainEntry, len(e.Chain))
+	for i, c := range e.Chain {
+		if c.Rule != nil {
+			r := *c.Rule
+			c.Rule = &r
+		}
+		chain[i] = c
+	}
+	if e.Chain == nil {
+		chain = nil
+	}
+	e.Chain = chain
+	return e
 }

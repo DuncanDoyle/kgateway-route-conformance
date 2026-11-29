@@ -1,23 +1,15 @@
 package routeconformance
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"regexp"
-
-	"go.yaml.in/yaml/v3"
 )
 
-// coverageFile is coverage.yaml: per case, where CI proved it. CI rebuilds it from
-// the runner reports, so it holds the pinned patches only.
+// coverageFile is coverage.yaml: per case, where CI proved it.
 type coverageFile struct {
 	Cases map[string][]Verification `yaml:"cases"`
 }
-
-var patchPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // loadCoverage reads coverage.yaml; a missing file means nothing is verified.
 // Every case it names must have a directory under cases/.
@@ -30,9 +22,7 @@ func loadCoverage(fsys fs.FS, dirs map[string]bool) (map[string][]Verification, 
 		return nil, fmt.Errorf("coverage.yaml: %w", err)
 	}
 	var f coverageFile
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	if err := decodeStrict(data, &f); err != nil {
 		return nil, fmt.Errorf("coverage.yaml: %w", err)
 	}
 	for name, vs := range f.Cases {

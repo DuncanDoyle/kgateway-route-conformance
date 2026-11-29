@@ -17,16 +17,19 @@ const (
 	gatewayClassName   = "kgateway"
 	labelDelegation    = "delegation.kgateway.dev"
 	labelDelegationKey = "delegation.kgateway.dev/label"
+	// labelWildcardNamespace makes a label delegation select children in every namespace.
+	labelWildcardNamespace = "all"
 )
 
-// clusterScoped lists cluster-scoped kinds a case might carry by mistake. Only
-// Namespace is allowed in a case.
-var clusterScoped = map[string]bool{
-	"Namespace": true, "GatewayClass": true, "CustomResourceDefinition": true,
-	"ClusterRole": true, "ClusterRoleBinding": true, "PersistentVolume": true,
-	"StorageClass": true, "PriorityClass": true, "IngressClass": true, "Node": true,
-	"ValidatingWebhookConfiguration": true, "MutatingWebhookConfiguration": true,
-	"ValidatingAdmissionPolicy": true, "ValidatingAdmissionPolicyBinding": true,
+// knownKinds lists the resource kinds a case may hold, by "group/Kind", and whether
+// each is namespaced. Other kinds are rejected until a case needs them (D-028).
+var knownKinds = map[string]bool{
+	"/Namespace":                               false,
+	"/Service":                                 true,
+	"gateway.networking.k8s.io/Gateway":        true,
+	"gateway.networking.k8s.io/HTTPRoute":      true,
+	"gateway.networking.k8s.io/ReferenceGrant": true,
+	"gateway.kgateway.dev/DirectResponse":      true,
 }
 
 // object is one parsed resource document.
@@ -201,15 +204,16 @@ func (b *builder) parseObject(file string, n int, node *yaml.Node) *object {
 	if o.ref.Namespace != "" {
 		o.field = fmt.Sprintf("%s: %s %s", file, o.kind, o.ref)
 	}
+	namespaced, known := knownKinds[o.group()+"/"+o.kind]
 	switch {
-	case o.kind == "Namespace":
+	case !known:
+		b.errs.add(1, o.field, fmt.Sprintf("kind %s of apiVersion %s is not supported", o.kind, o.apiVersion))
+		return nil
+	case !namespaced:
 		if o.ref.Namespace != "" {
 			b.errs.add(1, o.field+" metadata.namespace", "a Namespace has no namespace")
 			return nil
 		}
-	case clusterScoped[o.kind]:
-		b.errs.add(1, o.field, "cluster-scoped objects other than a Namespace are not allowed")
-		return nil
 	case o.ref.Namespace == "":
 		b.errs.add(1, o.field+" metadata.namespace", "namespaced objects must name their namespace")
 		return nil
@@ -227,7 +231,10 @@ func (b *builder) model() {
 		switch o.kind {
 		case "Gateway":
 			var d gatewayDoc
-			_ = o.node.Decode(&d)
+			if err := o.node.Decode(&d); err != nil {
+				b.errs.add(1, o.field, "does not decode as a Gateway: "+err.Error())
+				continue
+			}
 			if d.Spec.GatewayClassName != gatewayClassName {
 				b.errs.add(1, o.field+" spec.gatewayClassName", fmt.Sprintf("%q is not %q", d.Spec.GatewayClassName, gatewayClassName))
 			}
@@ -237,16 +244,19 @@ func (b *builder) model() {
 			}
 			b.gateways = append(b.gateways, gw)
 		case "HTTPRoute":
-			b.routes[o.ref] = b.parseRoute(o)
+			var d httpRouteDoc
+			if err := o.node.Decode(&d); err != nil {
+				b.errs.add(1, o.field, "does not decode as an HTTPRoute: "+err.Error())
+				continue
+			}
+			b.routes[o.ref] = b.parseRoute(o, &d)
 			b.routeOrder = append(b.routeOrder, o.ref)
 		}
 	}
 }
 
 // parseRoute classifies each rule and applies the backendRef port part of check 3.
-func (b *builder) parseRoute(o *object) *route {
-	var d httpRouteDoc
-	_ = o.node.Decode(&d)
+func (b *builder) parseRoute(o *object, d *httpRouteDoc) *route {
 	rt := &route{obj: o}
 	for i, r := range d.Spec.Rules {
 		ru := &rule{index: i, name: r.Name, headers: map[string]string{}}
@@ -300,13 +310,13 @@ func (b *builder) parseRoute(o *object) *route {
 // delegatesTo reports whether a delegating rule can select child.
 func (r *rule) delegatesTo(child *route) bool {
 	for _, d := range r.delegates {
-		if d.namespace != child.obj.ref.Namespace {
+		if d.namespace != child.obj.ref.Namespace && !(d.byLabel && d.namespace == labelWildcardNamespace) {
 			continue
 		}
 		if d.byLabel && child.obj.labels[labelDelegationKey] == d.name {
 			return true
 		}
-		if !d.byLabel && (d.name == "*" || d.name == child.obj.ref.Name) {
+		if !d.byLabel && (d.name == "" || d.name == "*" || d.name == child.obj.ref.Name) {
 			return true
 		}
 	}
