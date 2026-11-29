@@ -36,7 +36,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 
 ## 1. Intent and why
 
-Several tools predict which HTTPRoute rule handles a request on kgateway: a UI's route tester, a config viewer's route provenance, a CLI later. The answer depends on rules that are kgateway-specific and change between minors: delegation and matcher inheritance, kgateway's route order (`sortable_route.go`), how listeners on one port share virtual hosts, and rule replacement. Each tool can get these wrong in the same quiet way: its own unit tests agree with its own reading of the code.
+Several tools predict which HTTPRoute rule handles a request on kgateway: a UI's route tester, a config viewer's route provenance, a CLI later. The answer depends on kgateway-specific rules: delegation and matcher inheritance, kgateway's route order (`sortable_route.go`), how listeners on one port share virtual hosts, and rule replacement. Although these rules are mostly stable, they can change between minors. Each tool can get these wrong in the same quiet way: its own unit tests agree with its own reading of the code.
 
 This repo gives those tools one reference. A case states a set of resources and, for each request, the outcome. A reference runner proves the expectations it can prove against a real kgateway release on kind, and says plainly which parts it cannot prove. Tools load the cases at a pinned tag and compare their predictions.
 

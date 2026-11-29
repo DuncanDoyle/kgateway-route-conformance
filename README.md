@@ -20,7 +20,7 @@ Declared fields are reviewed against kgateway's source when a case is written, b
 
 ## Why
 
-Tools that explain routing (UIs, CLIs, config viewers) need to predict which rule handles a request. kgateway's answer depends on route delegation, matcher inheritance, its route order and per-minor changes to that order. Unit tests in each tool can drift from the controller without anyone noticing. A shared, versioned set of cases, proven against the controller itself, gives every tool the same reference.
+Tools that explain routing (UIs, CLIs, config viewers) need to predict which rule handles a request. kgateway's answer depends on route delegation, matcher inheritance, its route order and the occasional change to that order in a new minor. Unit tests in each tool can drift from the controller without anyone noticing. A shared, versioned set of cases, proven against the controller itself, gives every tool the same reference.
 
 The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io/docs/conformance/): shared manifests, a reference runner, and reports per implementation version. This repo does the same for kgateway-specific routing behaviour.
 
