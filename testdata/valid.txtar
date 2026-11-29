@@ -1,5 +1,6 @@
 A valid corpus: the design's example, a two-group createOrder case, a case with a
-2.5 override, a case with every evidence class, and one case CI has not verified.
+2.5 override, a case with every evidence class, a weighted-profile case, a control
+that works per minor, and one case CI proved only on a patch that is not pinned.
 
 -- coverage.yaml --
 cases:
@@ -12,6 +13,85 @@ cases:
     - {patch: v2.5.2, profile: default}
   evidence:
     - {patch: v2.5.2, profile: default}
+  weighted:
+    - {patch: v2.5.2, profile: weighted}
+  unverified:
+    - {patch: v2.5.1, profile: default}
+-- cases/weighted/case.yaml --
+schemaVersion: v1alpha1
+name: weighted
+description: A case that runs on the weighted profile.
+kgateway: {min: "2.5"}
+settings: {KGW_WEIGHTED_ROUTE_PRECEDENCE: "true"}
+resources: [gateway.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /x}
+    expect: {outcome: no-match}
+-- cases/weighted/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/control-per-minor/case.yaml --
+schemaVersion: v1alpha1
+name: control-per-minor
+description: The request misses on 2.4 and matches on 2.5; its control matches on 2.4 only.
+kgateway: {min: "2.4", max: "2.5"}
+features: [no-fallthrough]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: probe
+    request: {port: 8080, host: example.com, path: /p}
+    expect: {outcome: no-match}
+    overrides:
+      - minors: ["2.5"]
+        expect:
+          outcome: match
+          route: {namespace: infra, name: p}
+          rule: {index: 0}
+        reason: Illustrative per-minor change.
+    control: live
+  - name: live
+    request: {port: 8080, host: example.com, path: /q}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: q}
+      rule: {index: 0}
+    overrides:
+      - minors: ["2.5"]
+        expect: {outcome: no-match}
+        reason: Illustrative per-minor change.
+    control: probe
+-- cases/control-per-minor/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/control-per-minor/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: p, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /p}}]
+      backendRefs: [{name: p-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: q, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /q}}]
+      backendRefs: [{name: q-r0, port: 8000}]
 -- cases/delegation-matcher-inheritance/case.yaml --
 schemaVersion: v1alpha1
 name: delegation-matcher-inheritance

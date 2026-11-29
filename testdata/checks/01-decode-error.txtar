@@ -1,0 +1,9 @@
+Check 1: a Gateway that does not decode as a Gateway.
+
+-- cases/base/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners: bad

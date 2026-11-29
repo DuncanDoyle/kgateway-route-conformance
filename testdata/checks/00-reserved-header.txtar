@@ -1,0 +1,12 @@
+A request header reserved for chain evidence.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A request that sets a chain evidence header itself.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz, headers: {X-RC-Via-infra.root.0: "1"}}
+    expect: {outcome: no-match}

@@ -1,0 +1,135 @@
+Label delegation, including the wildcard namespace "all". Adapted from kgateway
+v2.5.2 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml:
+own Gateway, parentRefs rewritten, one marker Service per forwarding rule.
+
+-- cases/label-based/case.yaml --
+schemaVersion: v1alpha1
+name: label-based
+description: A parent selects children by label, in its own namespace, in a named namespace and in every namespace.
+source: {repo: kgateway-dev/kgateway, path: pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml, ref: v2.5.2}
+kgateway: {min: "2.5"}
+features: [delegation]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: infra
+    request: {port: 8080, host: example.com, path: /infra/1}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: infra-child}
+      rule: {index: 0}
+      chain: ["infra/example-route#1", infra/infra-child]
+  - name: named-namespace
+    request: {port: 8080, host: example.com, path: /a/1}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 0}
+      chain: ["infra/example-route#2", a/route-a]
+  - name: all-namespaces
+    request: {port: 8080, host: example.com, path: /all/b}
+    expect:
+      outcome: match
+      route: {namespace: b, name: route-b}
+      rule: {index: 0}
+      chain: ["infra/example-route#3", b/route-b]
+-- cases/label-based/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/label-based/routes.yaml --
+# Adapted from kgateway v2.5.2 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: example-route
+  namespace: infra
+spec:
+  parentRefs:
+  - name: gw
+  hostnames:
+  - "example.com"
+  rules:
+  - backendRefs:
+    - name: example-route-r0
+      port: 8000
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /infra
+    backendRefs:
+    - group: delegation.kgateway.dev
+      kind: label
+      name: infra-routes
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /a
+    backendRefs:
+    - group: delegation.kgateway.dev
+      kind: label
+      name: a-routes
+      namespace: a
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /all
+    backendRefs:
+    - group: delegation.kgateway.dev
+      kind: label
+      name: all-routes
+      namespace: all
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: infra-child
+  namespace: infra
+  labels:
+    delegation.kgateway.dev/label: infra-routes
+spec:
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /infra/1
+    backendRefs:
+    - name: infra-child-r0
+      port: 8000
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: route-a
+  namespace: a
+  labels:
+    delegation.kgateway.dev/label: a-routes
+spec:
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /a/1
+    backendRefs:
+    - name: route-a-r0
+      port: 8000
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: route-b
+  namespace: b
+  labels:
+    delegation.kgateway.dev/label: all-routes
+spec:
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /all/b
+    backendRefs:
+    - name: route-b-r0
+      port: 8000

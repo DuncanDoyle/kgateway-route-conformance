@@ -1,0 +1,18 @@
+Check 7: a chain entry names a parent rule that does not delegate to the child.
+Overlays chain.txtar.
+
+-- cases/chain/case.yaml --
+schemaVersion: v1alpha1
+name: chain
+description: The named parent rule forwards instead of delegating.
+kgateway: {min: "2.5"}
+features: [delegation, chain-evidence]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: via-a
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: apps, name: leaf}
+      rule: {index: 0}
+      chain: ["infra/root#2", apps/leaf]

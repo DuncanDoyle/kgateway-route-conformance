@@ -1,5 +1,26 @@
-Compatibility fixtures, overlaid on base: a case with an unknown field and one with
-an unknown enum value. Both are skipped; base still loads.
+Compatibility fixtures, overlaid on base: a case with an unknown field, one with
+an unknown enum value and one with an unknown KGW_* setting. All are skipped; base
+still loads.
+
+-- cases/newer-setting/case.yaml --
+schemaVersion: v1alpha1
+name: newer-setting
+description: Uses a controller setting a newer loader knows.
+kgateway: {min: "2.5"}
+settings: {KGW_SOMETHING_NEW: "true"}
+resources: [gateway.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /x}
+    expect: {outcome: no-match}
+-- cases/newer-setting/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
 
 -- cases/newer-field/case.yaml --
 schemaVersion: v1alpha1

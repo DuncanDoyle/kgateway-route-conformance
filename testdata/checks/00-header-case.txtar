@@ -1,0 +1,12 @@
+Request header names that differ only by case.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: Two values for one header.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz, headers: {X-Team: one, x-team: two}}
+    expect: {outcome: no-match}
