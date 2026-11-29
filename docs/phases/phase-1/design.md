@@ -4,7 +4,7 @@
 **Date:** 2026-11-29
 **Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
-**Decisions:** D-001 … D-027 in `docs/decisions.md`
+**Decisions:** D-001 … D-028 in `docs/decisions.md`
 **kgateway refs:** at the tags named. Every kgateway path in this document was checked with `gh api repos/kgateway-dev/kgateway/contents/<path>?ref=<tag>` on 2026-11-29.
 
 Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 2026-11-29)" is a call by the coordinating session that the owner can override; "(our call)" is a decision this design makes; "(inferred)" is a fact or behaviour this design assumes but did not verify. Plan step 1.2 confirms every "(inferred)" runner fact on v2.5.2 before more runner code is written.
@@ -34,6 +34,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-013 | Feature tag `gateway-api-core` | (our call) | §4.1 |
 | D-025 | Multiple delegation backendRefs on one rule: an authored case in Phase 2, no stand-in | (our call; review #12) | §12 |
 | D-027 | Chain evidence is an opt-in, only where the chain is ambiguous; captures built in Phase 2 | (user, 2026-11-29) | §6.5, §9.7 |
+| D-028 | Loader contract after the step 1.1 review: exact pinned patch in coverage, chain entries with parent rules, evidence header format, skip rules for unknown settings and fields, known kinds only | (parent's call, 2026-11-29) | §4.2, §4.5, §4.6, §6.5, §11.3 |
 
 ## 1. Intent and why
 
@@ -135,7 +136,7 @@ CHANGELOG.md                       lists every expectation change (§11)
 | `rule` | with `route` | `{index: n}` (declared index in the route's spec) or `{name: x}` |
 | `backend` | `match`, optional | `{namespace, name, port}` of the Service that answers, or `backends: [...]`, the allowed set for a rule with several weighted backendRefs |
 | `listener` | `match`, optional | `{name: <sectionName>}` on the request's Gateway |
-| `chain` | `match`, optional | Delegation chain from the root route to `route`, as `namespace/name` strings |
+| `chain` | `match`, optional | Delegation chain from the root route to `route`, as `namespace/name` strings. A parent entry may name its delegating rule as `namespace/name#<index>`; with `chain-evidence` every parent entry does (D-028). |
 | `unprovable` | optional | `{reason}`, allowed only where the loader finds the ambiguity itself (§6.4) |
 | `note` | optional | Free text, e.g. a link to the upstream issue when the behaviour is a known bug (§11.1) |
 
@@ -179,7 +180,7 @@ Tie cases depend on `creationTimestamp`, which has one-second resolution.
 
 The loader rejects a case when:
 
-1. A resource is not a Kubernetes object, or is cluster-scoped other than a Namespace. Gateways must use `gatewayClassName: kgateway`.
+1. A resource is not a Kubernetes object, is of a kind the loader does not know the scope of, is cluster-scoped other than a Namespace, or does not decode as its kind. Gateways must use `gatewayClassName: kgateway` (D-028).
 2. The case has more than one Gateway (Phase 1), or a request names a Gateway that is not in the case.
 3. A Service `backendRef` has no port, or one marker Service is used with two ports (§6.1).
 4. A rule that neither forwards to a Service nor delegates to HTTPRoutes is missing from `nonForwarding`.
@@ -187,7 +188,7 @@ The loader rejects a case when:
 6. Two `nonForwarding` signatures overlap (§5.2).
 7. An expectation names a route, rule, listener or backend that is not in the case, or a rule index out of range; or a `backend` is not referenced by the expected rule.
 8. `createOrder` is present but misses an HTTPRoute, names a missing object, or names one twice.
-9. A `settings` key is not in the allow-list (§7).
+9. A `settings` key is `KGW_ENABLE_ROUTE_SOURCE_METADATA` (the runner sets it), or a known key has a value outside its list (§7). A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader" (D-028).
 10. A request path starts with `/health`, `/status/` or `/ws`. The echo image answers these itself (`echo-basic.go` at gateway-api v1.5.1).
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.
 12. A `no-match` request in a case with the `no-fallthrough` feature has no `control`, or its `control` is not a `match` request.
@@ -197,7 +198,8 @@ The loader rejects a case when:
 ### 4.6 Selecting an expectation and reading newer cases (D-023)
 
 - For each request and minor there is exactly one effective expectation: the override that names the minor, else `expect`. The loader exposes only that one.
-- The schema sets `additionalProperties: false` everywhere and closed enums. Within `v1alpha1`, new fields and values are additive and arrive with a new repo minor tag.
+- The schema sets `additionalProperties: false` everywhere and closed enums, except three maps with name patterns: `settings`, request headers and signature headers. Minors have one canonical form, without leading zeros. Within `v1alpha1`, new fields and values are additive and arrive with a new repo minor tag.
+- A case is skipped only when every schema error is at or under an unknown field or value. Any other error rejects it (D-028).
 - A loader that meets a field or enum value it does not know (for example `scheme: https` before Phase 2) does not drop it and does not fail the whole load. It skips that case and reports "needs a newer loader" with the field. A consumer never runs a case it read only in part.
 - Loader test data holds negative fixtures for every check in §4.5 and compatibility fixtures: a case with an unknown field, and one with an unknown enum value, each reported as skipped.
 
@@ -261,7 +263,7 @@ If two declared rules share a marker, the runner cannot tell them apart. The loa
 
 ### 6.5 Optional chain evidence
 
-A case can prove the delegation chain: each delegating parent rule gets a `RequestHeaderModifier` filter that adds its own header, `x-rc-via-<namespace>-<name>-<rule>: "1"`. The echo reflects request headers, so the set of headers shows which parent rules the request passed through. Distinct names per parent rule avoid conflicts between levels.
+A case can prove the delegation chain: each delegating parent rule gets a `RequestHeaderModifier` filter that adds its own header, `x-rc-via-<namespace>.<name>.<index>: "1"`. The echo reflects request headers, so the set of headers shows which parent rules the request passed through. Namespaces have no dots, so two parent rules never share a header name. Requests may not set headers that start with `x-rc-via-` (D-028).
 
 This works only if kgateway applies a parent rule's request header filter to the routes of its delegated children (inferred; step 1.2 checks it on v2.5.2). If it does not, the option is dropped and `chain` stays declared only. A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
 
@@ -401,7 +403,7 @@ The corpus records what each pinned release does. When that behaviour is an upst
 
 A case's `kgateway` range says where it **applies**. `coverage.yaml` says where it was **proven**: per case, the exact patches and profiles on which every request passed (or was `unprovable-declared`) in the CI run of that commit. The `coverage` job rebuilds the file from the reports and fails on any difference, so it cannot claim more than CI proved.
 
-- The loader's default selection for a minor returns only cases proven on that minor's pinned patch and the requested profile (default profile unless named).
+- The loader's default selection for a minor returns only cases proven on that minor's pinned patch and the requested profile (default profile unless named). The root module embeds the pinned patches (`versions.yaml`), so coverage on another patch of the same minor does not count (D-028).
 - A separate call returns every case in range, each marked verified or not, for authors and diagnostics.
 - At `v0.1.0` only 2.5 has coverage. A consumer that needs 2.3 or 2.4 gets no cases for them until Phase 2. The first consumer's Phase 9 plan has to accept Phase 1 coverage (one minor) until then; that is handled on the consumer side.
 

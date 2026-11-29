@@ -166,3 +166,18 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 3. D-026 is confirmed: patches v2.3.11, v2.4.8 and v2.5.2; the module path stays `github.com/DuncanDoyle/kgateway-route-conformance`.
 **Alternatives:** Chain declared only everywhere: no case could catch a tool that shows the wrong parent. Chain evidence in every case: cases move away from kgateway's own files where nothing is ambiguous.
 **Consequences:** `delegation-multiple-parents` is the first case to use `chain-evidence`. If step 1.2 shows that a parent's header filter does not reach child routes, the option is dropped as §6.5 says.
+
+## D-028 — Loader contract after the step 1.1 review (2026-11-29, phase 1; amends D-021, D-023, D-027)
+**Context:** Cross-model review of step 1.1 (`reviews/1.1-codex.md`).
+**Decision:** (parent's call, 2026-11-29; the owner can override)
+1. The root module embeds the pinned patch of each minor (`versions.yaml`). The default selection returns a case only when `coverage.yaml` lists that exact patch and the profile. Runner version files must agree with it.
+2. A chain entry for a parent route may name the delegating rule as `namespace/name#<index>`. With `chain-evidence` every parent entry names its rule.
+3. The evidence header is `x-rc-via-<namespace>.<name>.<index>`. Namespaces have no dots, so names cannot collide. Requests may not set headers that start with `x-rc-via-`.
+4. The loader accepts `chain-evidence` only on chains that D-027 allows: more than one delegation level, or a child that more than one parent rule in the case selects.
+5. An `unprovable` request has every field except `outcome` declared.
+6. A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader". `KGW_ENABLE_ROUTE_SOURCE_METADATA` (set by the runner) and bad values of known keys are rejected. The allow-list is `KGW_WEIGHTED_ROUTE_PRECEDENCE` only, until a case needs more.
+7. A case is skipped only when every schema error is at or under an unknown field or value. Any other error rejects it.
+8. The loader accepts only resource kinds it knows the scope of. Other kinds are rejected until a case needs them.
+9. The schema stays closed except for three maps with name patterns: `settings`, request headers and signature headers.
+**Alternatives:** Keep chains as route names only: a case with two parent rules to one child cannot be proven. Reject unknown `KGW_*` keys: an additive setting would break older loaders.
+**Consequences:** Design §4.2, §4.5, §4.6, §6.5 and §11.3 follow these rules.
