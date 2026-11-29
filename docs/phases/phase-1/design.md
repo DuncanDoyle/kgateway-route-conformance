@@ -1,6 +1,6 @@
 # Phase 1 — Schema, loader, runner and first cases: Design
 
-**Status:** Revised after the cross-model design review (`reviews/design-codex.md`, 12 findings, all accepted; "review #n" below). Waiting for the owner's approval. No code before approval.
+**Status:** Approved by the owner on 2026-11-29, after the cross-model design review (`reviews/design-codex.md`) and the owner's answers (D-027).
 **Date:** 2026-11-29
 **Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
