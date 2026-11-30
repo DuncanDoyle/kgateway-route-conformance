@@ -45,8 +45,32 @@ type forwarder struct {
 }
 
 // dial opens one port-forward connection to pod, WebSocket first and SPDY as
-// fallback, as kubectl does.
-func (f forwarder) dial(namespace, pod string) (httpstream.Connection, error) {
+// fallback, as kubectl does. The dialers take no context, so the upgrade runs
+// in the background and a cancelled ctx abandons it.
+func (f forwarder) dial(ctx context.Context, namespace, pod string) (httpstream.Connection, error) {
+	type result struct {
+		conn httpstream.Connection
+		err  error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		conn, err := f.upgrade(namespace, pod)
+		ch <- result{conn, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.conn, r.err
+	case <-ctx.Done():
+		go func() {
+			if r := <-ch; r.conn != nil {
+				r.conn.Close()
+			}
+		}()
+		return nil, fmt.Errorf("port-forward upgrade: %w", ctx.Err())
+	}
+}
+
+func (f forwarder) upgrade(namespace, pod string) (httpstream.Connection, error) {
 	u := f.core.Post().Resource("pods").Namespace(namespace).Name(pod).SubResource("portforward").URL()
 	tr, up, err := spdy.RoundTripperFor(f.cfg)
 	if err != nil {
@@ -75,7 +99,7 @@ func (f forwarder) dial(namespace, pod string) (httpstream.Connection, error) {
 // reads the first response. Each call has its own connection, because any
 // error-stream message closes the whole connection (D-030).
 func (f forwarder) do(ctx context.Context, namespace, pod string, port int, raw []byte, method string) exchange {
-	conn, err := f.dial(namespace, pod)
+	conn, err := f.dial(ctx, namespace, pod)
 	if err != nil {
 		return exchange{StreamErr: err}
 	}

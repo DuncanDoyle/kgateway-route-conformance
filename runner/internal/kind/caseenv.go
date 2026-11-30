@@ -35,6 +35,10 @@ const (
 	// setupTries is how often a case is set up before its timestamps count as setup-failed.
 	setupTries   = 3
 	readyTimeout = 2 * time.Minute
+	// proxyTimeout bounds the wait for a serving proxy before the routes are written.
+	proxyTimeout = 3 * time.Minute
+	// adminTimeout bounds one set of admin reads.
+	adminTimeout = 20 * time.Second
 	// echoPodName is the name of the echo Pod in each namespace with markers.
 	echoPodName = "route-conformance-echo"
 	// h2cPortOffset puts each echo container's H2C port above the marker port range.
@@ -74,7 +78,7 @@ func (cl *Cluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, erro
 			return env, nil
 		}
 		if tdErr := env.Teardown(ctx); tdErr != nil {
-			return nil, errors.Join(err, tdErr)
+			return nil, errors.Join(err, fmt.Errorf("%w: %w", run.ErrTeardown, tdErr))
 		}
 		if !errors.Is(err, errMismatch) {
 			return nil, err
@@ -87,14 +91,9 @@ func (cl *Cluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, erro
 
 func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) {
 	env := &caseEnv{cl: cl, c: c}
-	var resources, markers []*unstructured.Unstructured
-	ordered := map[rc.ObjectRef]bool{}
-	for _, g := range c.CreateOrder {
-		for _, r := range g {
-			ordered[r] = true
-		}
-	}
-	var namespaces []*unstructured.Unstructured
+	var resources, markers, namespaces []*unstructured.Unstructured
+	routes := map[rc.ObjectRef]*unstructured.Unstructured{}
+	var routeOrder [][]rc.ObjectRef
 	for _, o := range c.Objects {
 		u, err := toUnstructured(o)
 		if err != nil {
@@ -106,7 +105,13 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 			env.namespaces = append(env.namespaces, o.Name)
 		case o.Origin == rc.OriginMarker:
 			markers = append(markers, u)
-		case o.Kind == "HTTPRoute" && ordered[rc.ObjectRef{Namespace: o.Namespace, Name: o.Name}]:
+		case o.Kind == "HTTPRoute":
+			ref := rc.ObjectRef{Namespace: o.Namespace, Name: o.Name}
+			routes[ref] = u
+			if len(c.CreateOrder) == 0 {
+				// Without createOrder the routes keep their resource order, one write each.
+				routeOrder = append(routeOrder, []rc.ObjectRef{ref})
+			}
 		default:
 			if o.Kind == "Gateway" && env.gateway.Name == "" {
 				env.gateway = rc.ObjectRef{Namespace: o.Namespace, Name: o.Name}
@@ -128,40 +133,30 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 		return env, err
 	}
 
-	// Step 2: the other resources, then each createOrder group after the next whole second.
-	writes := len(resources)
-	for _, g := range c.CreateOrder {
-		writes += len(g)
-	}
-	n := 0
+	// Step 2 (D-031): everything but the HTTPRoutes, a serving proxy and the
+	// gate baseline, then the HTTPRoutes as the case's last writes.
 	for _, u := range resources {
-		if n++; n == writes {
-			env.recordBaseline(ctx)
-		}
 		if err := env.write(ctx, u); err != nil {
 			return env, err
 		}
 	}
-	routes := map[rc.ObjectRef]*unstructured.Unstructured{}
-	for _, o := range c.Objects {
-		if o.Kind == "HTTPRoute" {
-			u, err := toUnstructured(o)
-			if err != nil {
+	if err := env.recordBaseline(ctx); err != nil {
+		return env, err
+	}
+	env.base.LastWrite = time.Time{}
+	ordered := len(c.CreateOrder) > 0
+	if ordered {
+		routeOrder = c.CreateOrder
+	}
+	for gi, g := range routeOrder {
+		if ordered {
+			if err := sleepToNextSecond(ctx); err != nil {
 				return env, err
 			}
-			routes[rc.ObjectRef{Namespace: o.Namespace, Name: o.Name}] = u
-		}
-	}
-	for gi, g := range c.CreateOrder {
-		if err := sleepToNextSecond(ctx); err != nil {
-			return env, err
 		}
 		for ri, ref := range g {
-			if cl.beforeCreate != nil {
+			if cl.beforeCreate != nil && ordered {
 				cl.beforeCreate(gi, ri)
-			}
-			if n++; n == writes {
-				env.recordBaseline(ctx)
 			}
 			if err := env.write(ctx, routes[ref]); err != nil {
 				return env, err
@@ -235,24 +230,32 @@ func writeTime(u *unstructured.Unstructured) time.Time {
 	return t
 }
 
-// recordBaseline reads the serving Pod's counters and route versions before the
-// case's last write. A Pod that is not serving yet leaves them empty.
-func (env *caseEnv) recordBaseline(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	pod, err := env.servingPod(ctx)
-	if err != nil {
-		return
-	}
-	stats, dump, _, err := env.admin(ctx, pod, false)
-	if err != nil {
-		return
-	}
-	env.base.PodUID, env.base.Counters = string(pod.UID), stats
-	env.base.RouteVersions = map[string]string{}
-	for _, r := range dump.RouteConfigs {
-		env.base.RouteVersions[r.Name] = r.VersionInfo
-	}
+// recordBaseline waits for one ready proxy Pod whose admin API answers, then
+// reads its counters and the version of every route configuration it has. A
+// sent-to port without a route configuration yet has no entry (D-031).
+func (env *caseEnv) recordBaseline(ctx context.Context) error {
+	return poll(ctx, time.Second, proxyTimeout, "proxy Pod serving before the routes", func(ctx context.Context) (bool, error) {
+		pods, err := env.proxyPods(ctx)
+		if err != nil {
+			return false, err
+		}
+		pod, err := servingOf(pods)
+		if err != nil {
+			return false, err
+		}
+		rctx, cancel := context.WithTimeout(ctx, adminTimeout)
+		defer cancel()
+		stats, dump, _, err := env.admin(rctx, pod, false)
+		if err != nil {
+			return false, err
+		}
+		env.base.PodUID, env.base.Counters = string(pod.UID), stats
+		env.base.RouteVersions = map[string]string{}
+		for _, r := range dump.RouteConfigs {
+			env.base.RouteVersions[r.Name] = r.VersionInfo
+		}
+		return true, nil
+	})
 }
 
 // createEchoPods creates one echo Pod per namespace with markers, one container
@@ -331,6 +334,11 @@ func (env *caseEnv) servingPod(ctx context.Context) (*corev1.Pod, error) {
 	if err != nil {
 		return nil, err
 	}
+	return servingOf(pods)
+}
+
+// servingOf returns the one ready Pod of pods that is not being deleted.
+func servingOf(pods []corev1.Pod) (*corev1.Pod, error) {
 	var live []corev1.Pod
 	for _, p := range pods {
 		if p.DeletionTimestamp == nil {
@@ -380,13 +388,18 @@ func (env *caseEnv) Snapshot(ctx context.Context) (gate.Snapshot, error) {
 		}
 		s.Routes = append(s.Routes, live.Object)
 	}
-	pod, err := env.servingPod(ctx)
+	// The admin reads go to the Pod of this one list; the gate reports the Pod step from s.Pods.
+	pod, err := servingOf(pods)
 	if err != nil {
-		// The gate reports the Pod step from s.Pods.
 		return s, nil
 	}
-	if s.Stats, s.ConfigDump, s.Clusters, err = env.admin(ctx, pod, true); err != nil {
+	actx, cancel := context.WithTimeout(ctx, adminTimeout)
+	defer cancel()
+	if s.Stats, s.ConfigDump, s.Clusters, err = env.admin(actx, pod, true); err != nil {
 		return s, err
+	}
+	if after := env.podState(ctx, pod); after.UID != string(pod.UID) || after.Restarts != gatePod(pod).Restarts {
+		return s, fmt.Errorf("proxy Pod %s changed during the admin reads", pod.Name)
 	}
 	env.serving = pod
 	return s, nil
@@ -455,7 +468,7 @@ func (env *caseEnv) Send(ctx context.Context, r *rc.Request) (run.Observation, e
 		ev.StreamErr = fmt.Errorf("no response and no error-stream message: %w", ex.ReadErr)
 	}
 	ev.PodAfter = env.podState(ctx, pod)
-	ev.ConfigDump, _ = env.configDump(ctx, pod)
+	ev.ConfigDump, ev.ConfigDumpErr = env.configDump(ctx, pod)
 	ev.ControlErr = env.control(ctx, pod, r, ev.ConfigDump)
 	return run.Observation{NoResponse: ev}, nil
 }
@@ -475,6 +488,8 @@ func (env *caseEnv) control(ctx context.Context, pod *corev1.Pod, r *rc.Request,
 		return ex.StreamErr
 	case ex.Response == nil:
 		return fmt.Errorf("port %d: %v %s", port, ex.ReadErr, ex.ErrorStream)
+	case ex.ReadErr != nil:
+		return fmt.Errorf("port %d: %w", port, ex.ReadErr)
 	}
 	return nil
 }
