@@ -4,7 +4,7 @@
 **Date:** 2026-11-29
 **Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
-**Decisions:** D-001 … D-030 in `docs/decisions.md`
+**Decisions:** D-001 … D-031 in `docs/decisions.md`
 **kgateway refs:** at the tags named. Every kgateway path in this document was checked with `gh api repos/kgateway-dev/kgateway/contents/<path>?ref=<tag>` on 2026-11-29.
 
 Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 2026-11-29)" is a call by the coordinating session that the owner can override; "(our call)" is a decision this design makes; "(inferred)" is a fact or behaviour this design assumes but did not verify. Plan step 1.2 confirms every "(inferred)" runner fact on v2.5.2 before more runner code is written.
@@ -37,6 +37,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-028 | Loader contract after the step 1.1 review: exact pinned patch in coverage, chain entries with parent rules, evidence header format, skip rules for unknown settings and fields, known kinds only | (parent's call, 2026-11-29) | §4.2, §4.5, §4.6, §6.5, §11.3 |
 | D-029 | An unknown `schemaVersion` skips the whole case, except for values no version allows | (parent's call, 2026-11-30) | §4.6 |
 | D-030 | Runner facts from kind: echo image v0.1.0, `update_failure` in the gate, route-config freshness by `version_info`, one connection per `no-listener` probe | mixed (user and parent's call, 2026-11-30) | §6.2, §9.4, §9.5 |
+| D-031 | Case setup writes HTTPRoutes last, after the proxy serves; the gate baseline is read before them | (parent's call, 2026-11-30) | §9.3, §9.4 |
 
 ## 1. Intent and why
 
@@ -314,7 +315,7 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 ### 9.3 Per case
 
 1. Create the case's namespaces, marker Services and echo Pods; wait until the echo Pods are ready.
-2. Apply the other resources, then the `createOrder` groups (§4.4); check timestamps.
+2. Apply every other resource except HTTPRoutes, wait for one ready proxy Pod, and read the gate baseline: counters and the route `version_info` of each sent-to port. Then apply the HTTPRoutes, in `createOrder` groups when present (§4.4); check timestamps. The HTTPRoutes are the case's last writes (D-031).
 3. Pass the convergence gate (§9.4).
 4. Send each request (§9.5) until it gives the same class and marker 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
 5. Delete the namespaces and wait until they are gone.

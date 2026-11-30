@@ -37,6 +37,7 @@ Consumers: proposed edge "kgateway-route-conformance" (consumers: Snellius route
 - HTTPS listeners with SNI, weighted-precedence profile — Phase 2.
 - Capture bundle for config viewers (contract in design §9.7) — Phase 2.
 - Multiple delegation backendRefs on one rule (D-025) — Phase 2.
+- Capture bundle must use the gate-validated snapshot of the serving Pod, not a fresh read (reviews/1.2-codex.md #14) — Phase 2.
 
 ## Open questions for the owner
 None open. Answers recorded in D-027; design and plan approved 2026-11-29.
