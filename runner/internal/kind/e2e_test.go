@@ -3,6 +3,7 @@ package kind
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/gate"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/nolistener"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
@@ -112,11 +114,15 @@ func TestKindE2E(t *testing.T) {
 	})
 	timed("tie-mismatch", func(t *testing.T) { testTieMismatch(t, ctx, engine(sharedCluster{cl}, "tie"), cl) })
 	timed("stale-rds", func(t *testing.T) {
-		e := engine(staleCluster{sharedCluster{cl}, t}, "stale")
+		rec := &staleRecord{}
+		e := engine(staleCluster{sharedCluster{cl}, t, rec}, "stale")
 		e.StepTimeout = 45 * time.Second
-		testStale(t, ctx, e)
+		testStale(t, ctx, e, rec)
 	})
-	timed("tunnel-failure", func(t *testing.T) { testTunnelFailure(t, ctx, cl, corpus) })
+	timed("tunnel-failure", func(t *testing.T) {
+		tc := &tunnelCluster{sharedCluster: sharedCluster{cl}, t: t}
+		testTunnelFailure(t, ctx, engine(tc, "forward"), tc)
+	})
 	t.Logf("end-to-end run took %s", time.Since(start).Round(time.Second))
 }
 
@@ -206,7 +212,9 @@ func testTieMismatch(t *testing.T, ctx context.Context, e *run.Engine, cl *Clust
 	}
 }
 
-func testStale(t *testing.T, ctx context.Context, e *run.Engine) {
+// testStale checks that the gate fails the stale fixture, and that the last gate
+// snapshot shows the edit in the route's status while RDS kept its old version.
+func testStale(t *testing.T, ctx context.Context, e *run.Engine, rec *staleRecord) {
 	r, err := e.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +224,51 @@ func testStale(t *testing.T, ctx context.Context, e *run.Engine) {
 	if ent.Result != report.Fail || !strings.Contains(ent.Reason, "gate step") {
 		t.Errorf("stale fixture passed the gate: %s %q", ent.Result, ent.Reason)
 	}
+	s := rec.last
+	if s == nil {
+		t.Fatal("no gate snapshot recorded")
+	}
+	var gen, og int64
+	for _, rt := range s.Routes {
+		gen, _, _ = unstructured.NestedInt64(rt, "metadata", "generation")
+		parents, _, _ := unstructured.NestedSlice(rt, "status", "parents")
+		for _, p := range parents {
+			conds, _, _ := unstructured.NestedSlice(p.(map[string]any), "conditions")
+			for _, c := range conds {
+				og, _, _ = unstructured.NestedInt64(c.(map[string]any), "observedGeneration")
+			}
+		}
+	}
+	rds, _ := s.ConfigDump.RouteConfig("listener~8080")
+	t.Logf("route generation %d (edited to %d), status observedGeneration %d; RDS version %s, before the edit %s",
+		gen, rec.editedGen, og, rds.VersionInfo, rec.rdsBefore)
+	if gen != rec.editedGen || og != rec.editedGen {
+		t.Errorf("route status did not move to the edit: generation %d, observedGeneration %d, want %d", gen, og, rec.editedGen)
+	}
+	if rec.rdsBefore == "" || rds.VersionInfo != rec.rdsBefore {
+		t.Errorf("RDS version %q, want it unchanged at %q", rds.VersionInfo, rec.rdsBefore)
+	}
+}
+
+// staleRecord holds what the stale test checks after the run.
+type staleRecord struct {
+	rdsBefore string
+	editedGen int64
+	last      *gate.Snapshot
+}
+
+// recordingEnv keeps the last snapshot the gate read.
+type recordingEnv struct {
+	*caseEnv
+	rec *staleRecord
+}
+
+func (r recordingEnv) Snapshot(ctx context.Context) (gate.Snapshot, error) {
+	s, err := r.caseEnv.Snapshot(ctx)
+	if err == nil {
+		r.rec.last = &s
+	}
+	return s, err
 }
 
 // staleCluster sets the stale fixture up, waits until the proxy serves it, cuts
@@ -223,7 +276,8 @@ func testStale(t *testing.T, ctx context.Context, e *run.Engine) {
 // edits the route, so status moves on while the proxy's config does not.
 type staleCluster struct {
 	sharedCluster
-	t *testing.T
+	t   *testing.T
+	rec *staleRecord
 }
 
 func (s staleCluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, error) {
@@ -278,6 +332,7 @@ func (s staleCluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, e
 	for _, r := range dump.RouteConfigs {
 		env.base.RouteVersions[r.Name] = r.VersionInfo
 	}
+	s.rec.rdsBefore = env.base.RouteVersions["listener~8080"]
 	var route rc.Object
 	for _, o := range c.Objects {
 		if o.Kind == "HTTPRoute" {
@@ -297,7 +352,15 @@ func (s staleCluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, e
 		return env, err
 	}
 	s.t.Logf("xDS cut; editing HTTPRoute %s/%s", u.GetNamespace(), u.GetName())
-	return env, env.write(ctx, u)
+	if err := env.write(ctx, u); err != nil {
+		return env, err
+	}
+	live, err := env.cl.c.get(ctx, u)
+	if err != nil {
+		return env, err
+	}
+	s.rec.editedGen = live.GetGeneration()
+	return recordingEnv{env, s.rec}, nil
 }
 
 // restartController restarts the kgateway Deployment and waits for the rollout.
@@ -325,58 +388,73 @@ func rolledOut(d *appsv1.Deployment) bool {
 	return st.ObservedGeneration >= d.Generation && st.UpdatedReplicas == want && st.Replicas == want && st.AvailableReplicas == want
 }
 
-// testTunnelFailure deletes the serving proxy Pod, then sends the no-listener
-// request to it: the decision must be setup-failed, never no-listener.
-func testTunnelFailure(t *testing.T, ctx context.Context, cl *Cluster, corpus *rc.Corpus) {
-	c, _ := corpus.Case("forward")
-	renv, err := cl.SetupCase(ctx, c)
+// testTunnelFailure runs the forward fixture through the engine; the first probe
+// of the no-listener request deletes the serving proxy Pod first. That probe must
+// not decide no-listener; the engine discards it and runs the gate again (§9.4, §13).
+func testTunnelFailure(t *testing.T, ctx context.Context, e *run.Engine, tc *tunnelCluster) {
+	r, err := e.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := renv.(*caseEnv)
-	defer func() {
-		if err := env.Teardown(context.WithoutCancel(ctx)); err != nil {
-			t.Error(err)
+	if tc.decision == nil {
+		t.Fatal("the proxy Pod was never deleted")
+	}
+	t.Logf("probe after the deletion: no-listener=%v, reason: %s", tc.decision.NoListener, tc.decision.Reason)
+	if tc.decision.NoListener || tc.decision.Reason == "" {
+		t.Errorf("tunnel failure decided as %+v", *tc.decision)
+	}
+	for _, ent := range r.Requests {
+		t.Logf("%s: %s %s (gate restarts %d)", ent.Request, ent.Result, ent.Reason, ent.GateRestarts)
+		if ent.Result != report.Pass || ent.GateRestarts < 1 {
+			t.Errorf("%s: %s %q after %d gate restarts; want a pass on the new Pod", ent.Request, ent.Result, ent.Reason, ent.GateRestarts)
 		}
-	}()
-	reqs := map[string]*rc.Request{}
-	for _, r := range c.Requests {
-		reqs[r.Name] = r
 	}
-	err = poll(ctx, time.Second, 2*time.Minute, "proxy serves the forward fixture", func(ctx context.Context) (bool, error) {
-		if _, err := env.Snapshot(ctx); err != nil || env.serving == nil {
-			return false, err
-		}
-		obs, err := env.Send(ctx, reqs["forward"])
-		return err == nil && obs.Response != nil && obs.Response.Status == 200, err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	obs, err := env.Send(ctx, reqs["closed"])
-	if err != nil || obs.NoResponse == nil {
-		t.Fatalf("closed before the deletion: %+v %v", obs, err)
-	}
-	if d := nolistener.Decide(*obs.NoResponse); !d.NoListener {
-		t.Fatalf("closed before the deletion is not no-listener: %s", d.Reason)
-	}
-	t.Logf("before the deletion, error stream: %s", obs.NoResponse.ErrorStream)
+}
 
-	pod := env.serving
-	if err := cl.c.kube.CoreV1().Pods(pod.Namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	obs, err = env.Send(ctx, reqs["closed"])
+// tunnelCluster sets cases up with a tunnelEnv.
+type tunnelCluster struct {
+	sharedCluster
+	t        *testing.T
+	deleted  bool
+	decision *nolistener.Decision
+}
+
+func (tc *tunnelCluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, error) {
+	env, err := tc.Cluster.SetupCase(ctx, c)
 	if err != nil {
-		t.Logf("send after the deletion failed outright (setup-failed): %v", err)
-		return
+		return nil, err
 	}
-	if obs.Response != nil {
-		t.Fatalf("got a response from a deleted Pod: %d", obs.Response.Status)
+	return tunnelEnv{env.(*caseEnv), tc}, nil
+}
+
+// tunnelEnv deletes the serving proxy Pod before the first no-listener probe.
+type tunnelEnv struct {
+	*caseEnv
+	tc *tunnelCluster
+}
+
+func (te tunnelEnv) Send(ctx context.Context, r *rc.Request) (run.Observation, error) {
+	if r.Name != "closed" || te.tc.deleted {
+		return te.caseEnv.Send(ctx, r)
 	}
-	d := nolistener.Decide(*obs.NoResponse)
-	t.Logf("after the deletion: no-listener=%v, reason: %s", d.NoListener, d.Reason)
-	if d.NoListener || d.Reason == "" {
-		t.Errorf("tunnel failure decided as %+v", d)
+	te.tc.deleted = true
+	pod := te.serving
+	te.tc.t.Logf("deleting proxy Pod %s before probing %s", pod.Name, r.Name)
+	if err := te.cl.c.kube.CoreV1().Pods(pod.Namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{}); err != nil {
+		return run.Observation{}, err
 	}
+	obs, err := te.caseEnv.Send(ctx, r)
+	d := nolistener.Decision{Reason: fmt.Sprintf("send: %v", err)}
+	switch {
+	case err != nil:
+	case obs.NoResponse != nil:
+		d = nolistener.Decide(*obs.NoResponse)
+	default:
+		d = nolistener.Decision{Reason: "got a response"}
+		if obs.Response != nil {
+			d.Reason = fmt.Sprintf("got a response with status %d", obs.Response.Status)
+		}
+	}
+	te.tc.decision = &d
+	return obs, err
 }
