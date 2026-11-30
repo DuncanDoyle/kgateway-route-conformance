@@ -4,7 +4,7 @@
 **Date:** 2026-11-29
 **Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
-**Decisions:** D-001 … D-028 in `docs/decisions.md`
+**Decisions:** D-001 … D-030 in `docs/decisions.md`
 **kgateway refs:** at the tags named. Every kgateway path in this document was checked with `gh api repos/kgateway-dev/kgateway/contents/<path>?ref=<tag>` on 2026-11-29.
 
 Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 2026-11-29)" is a call by the coordinating session that the owner can override; "(our call)" is a decision this design makes; "(inferred)" is a fact or behaviour this design assumes but did not verify. Plan step 1.2 confirms every "(inferred)" runner fact on v2.5.2 before more runner code is written.
@@ -35,6 +35,8 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-025 | Multiple delegation backendRefs on one rule: an authored case in Phase 2, no stand-in | (our call; review #12) | §12 |
 | D-027 | Chain evidence is an opt-in, only where the chain is ambiguous; captures built in Phase 2 | (user, 2026-11-29) | §6.5, §9.7 |
 | D-028 | Loader contract after the step 1.1 review: exact pinned patch in coverage, chain entries with parent rules, evidence header format, skip rules for unknown settings and fields, known kinds only | (parent's call, 2026-11-29) | §4.2, §4.5, §4.6, §6.5, §11.3 |
+| D-029 | An unknown `schemaVersion` skips the whole case, except for values no version allows | (parent's call, 2026-11-30) | §4.6 |
+| D-030 | Runner facts from kind: echo image v0.1.0, `update_failure` in the gate, route-config freshness by `version_info`, one connection per `no-listener` probe | mixed (user and parent's call, 2026-11-30) | §6.2, §9.4, §9.5 |
 
 ## 1. Intent and why
 
@@ -247,7 +249,7 @@ kgateway compacts delegated rules and matches before numbering them (`pkg/kgatew
 
 ### 6.2 The echo image
 
-One image: `gcr.io/k8s-staging-gateway-api/echo-basic`, pinned by digest, at the tag the Gateway API conformance base manifests use (`v20260204-monthly-2026.01-60-g28382302` at gateway-api v1.5.1).
+One image: `registry.k8s.io/gateway-api/conformance/echo-basic:v0.1.0`, the image of the Gateway API v1.7.0 conformance manifests, pinned by its index digest `sha256:640d843263062f4391ecd74effd68673a69800852eb4ff31b8452a3301eae83b` (user, 2026-11-30; D-030). The node pulls it by digest. The echo reports request header names in Go canonical form (`X-Rc-Via-Infra.parent.0`), so the runner compares header names case-insensitively.
 
 - One echo Pod per namespace per case, with one container per marker. Each container sets `HTTP_PORT` and `H2C_PORT` to unique ports (the containers share the Pod's network), `SERVICE_NAME` to the marker name, and `NAMESPACE` from the downward API.
 - The echo body reports `service`, `namespace` and the request headers.
@@ -265,7 +267,7 @@ If two declared rules share a marker, the runner cannot tell them apart. The loa
 
 A case can prove the delegation chain: each delegating parent rule gets a `RequestHeaderModifier` filter that adds its own header, `x-rc-via-<namespace>.<name>.<index>: "1"`. The echo reflects request headers, so the set of headers shows which parent rules the request passed through. Namespaces have no dots, so two parent rules never share a header name. Requests may not set headers that start with `x-rc-via-` (D-028).
 
-This works only if kgateway applies a parent rule's request header filter to the routes of its delegated children (inferred; step 1.2 checks it on v2.5.2). If it does not, the option is dropped and `chain` stays declared only. A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
+kgateway appends a parent rule's request headers to the routes of its delegated children, also when the child rule has its own RequestHeaderModifier, and each parent rule adds only its own header (checked on kind with v2.5.2 in step 1.2). A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
 
 Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only.
 
@@ -279,7 +281,7 @@ Settings that change routing are controller environment variables (`envconfig.Pr
 | `KGW_VALIDATION_MODE` | `STANDARD`, `STRICT` | `STANDARD` | reserved; added only with a case that needs it |
 
 - A **profile** is a distinct `settings` map. The runner installs kgateway once per (minor, profile). Phase 1 has only the default profile.
-- The runner, never a case, sets `KGW_ENABLE_ROUTE_SOURCE_METADATA=true` where the minor has it (2.4, 2.5), for diagnostics and captures. It is assumed not to change matching (inferred; step 1.2 runs one case with it on and off).
+- The runner, never a case, sets `KGW_ENABLE_ROUTE_SOURCE_METADATA=true` where the minor has it (2.4, 2.5), for diagnostics and captures. It only adds route metadata after the match is built (`irtranslator/route.go` at v2.5.2), and six requests gave identical results with it on and off (step 1.2).
 - **Per-minor differences** use `overrides` (§4.2), never a copied case. Example: on 2.5, route hostname specificity comes before path (`sortable_route.go` at v2.5.1; absent at v2.4.7).
 
 ## 8. Versions
@@ -305,7 +307,7 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 
 1. Create a kind cluster (kind version and node image pinned by digest) with its own kubeconfig file; never touch the user's default kubeconfig.
 2. Install the Gateway API CRDs, `kgateway-crds` and `kgateway` with the profile's settings in `controller.extraEnv`. Wait for the controller.
-3. Load the echo image into the cluster.
+3. Let the node pull the echo image by digest (no `kind load`, which fails for an image pulled by its index digest).
 4. Run each case in turn (§9.3–9.5). No parallel cases in Phase 1 (our call).
 5. Write the report (§9.6). Delete the cluster.
 
@@ -321,10 +323,10 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 
 The gate proves that the configuration the proxy is serving includes the case. It runs on **one** proxy Pod, and that Pod also gets every request.
 
-1. **One serving Pod.** Exactly one ready proxy Pod exists for the Gateway (kgateway's default is one replica; inferred). The runner records its UID and container restart count.
-2. **Status.** The Gateway has `Programmed=True` with a current `observedGeneration`. Each HTTPRoute that kgateway writes status for has a parent status from kgateway with `observedGeneration` equal to its generation. Whether children of a delegation get status is checked per minor in step 1.2 (inferred). `Accepted=True` is not required: invalid routes are part of some cases.
-3. **Connected and nothing rejected.** Through the Pod's admin port (19000; the review confirmed it in kgateway's source), `control_plane.connected_state` is 1, and the LDS, RDS and CDS `update_rejected` counters have not grown since the case started.
-4. **The case's config is active.** In `/config_dump`: each port the case sends to has an active (not warming) listener, and its route configuration is present. The `last_updated` time of those listeners and route configurations is later than the creation time of the case's last object (inferred: the kind node and the API server share one clock).
+1. **One serving Pod.** Exactly one ready proxy Pod exists for the Gateway. kgateway sets `replicas` only from GatewayParameters, so the default is one (checked on v2.5.2). The runner records its UID and container restart count. Gateway `Programmed=True` can come about 11 s before the Pod is ready (observed), so this step is needed.
+2. **Status.** The Gateway has `Programmed=True` with a current `observedGeneration`. Each HTTPRoute that kgateway writes status for has a parent status from kgateway with `observedGeneration` equal to its generation. A delegated child gets a parent status whose `parentRef` is the parent HTTPRoute (`Accepted`, `ResolvedRefs`, `kgateway.dev/Programmed`), also when it has no `parentRefs`. A child whose `parentRefs` exclude the parent gets none, so the gate does not wait for one (checked on v2.5.2). `Accepted=True` is not required: invalid routes are part of some cases.
+3. **Connected and nothing failed.** Through the Pod's admin port (19000), `control_plane.connected_state` is 1, and the LDS, RDS and CDS `update_rejected` and `update_failure` counters have not grown since the case started. `connected_state` alone is not enough: Envoy reports 1 while a reconnect is still pending (observed on v2.5.2 with xDS blocked; D-030).
+4. **The case's config is active.** In `/config_dump`: each port the case sends to has an active (not warming) listener, and its route configuration is present. The route configuration's `last_updated` is at or after the second of the case's last write (creation, or the latest `managedFields` time for an edit), and its `version_info` differs from the value read before that write. A route edit does not change the listener, so listener `last_updated` is not checked. `version_info` is a content hash, so a case must not end with a write that restores an earlier configuration (D-030). On kind the node and the API server share one clock; config arrived 0.4–0.6 s after the write (observed).
 5. **Backends ready.** In `/clusters`, the cluster of every marker that a `match` expectation names for this minor has at least one healthy endpoint, and the active route configuration for that port routes to it. This uses the expectations only as a precondition for sending: if an expected marker never appears, the gate times out and the case fails.
 6. **Quiet.** The `version_info` of those listeners and route configurations is unchanged across two reads 2 s apart.
 
@@ -335,13 +337,13 @@ Each step has a timeout (60 s by default, our call); a timeout fails the case an
 The runner opens a port-forward to the serving Pod per listener port, sends the request with the `Host` header, and keeps the first response (no redirects).
 
 A `no-listener` outcome needs all three:
-1. The port-forward stream to the target port was created, and its **error stream** reports a refusal from the Pod for that port. (In client-go the local socket is accepted before the remote connection is tried, so a local close alone proves nothing; `tools/portforward/portforward.go` at v0.37.0.)
+1. The port-forward stream to the target port was created, and its **error stream** reports `connect: connection refused` for that port. (In client-go the local socket is accepted before the remote connection is tried, so a local close alone proves nothing; `tools/portforward/portforward.go` at v0.37.0.)
 2. The same Pod (same UID, ready, no restart) has no active listener bound to that port in `/config_dump`.
 3. A request to a listening port of the same Pod, in the same run, succeeds.
 
-A failure to create the stream, an upgrade failure, a timeout, or a refusal without step 2 is **`setup-failed`**, never `no-listener`. Plan step 1.2 tests both paths on kind: a real `no-listener` case passes, and a tunnel failure (target Pod deleted during the run) is reported `setup-failed`.
+Any error-stream message closes the whole port-forward connection (client-go `PortForwarder`; observed with WebSocket and SPDY on kubectl 1.37). The runner opens a separate connection for each `no-listener` probe and sends the control request on another (D-030). A failure to create the stream, an upgrade failure, a timeout, another error-stream message (`network namespace for sandbox … is closed`, `failed to find sandbox`), or a refusal without step 2 is **`setup-failed`**, never `no-listener`. Plan step 1.2 tests both paths on kind: a real `no-listener` case passes, and a tunnel failure (target Pod deleted during the run) is reported `setup-failed`.
 
-The proxy Pod is found by the Gateway-name label kgateway sets on it (the review confirmed the label in kgateway's source; step 1.2 records the key per minor).
+The proxy Pod is found in the Gateway's namespace by the label `gateway.networking.k8s.io/gateway-name`. Its value is shortened for names over 63 characters, so the runner also matches the annotation `gateway.kgateway.dev/gateway-full-name` (v2.5.2).
 
 ### 9.6 Report
 
@@ -489,7 +491,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | Loader | Every case validates; a negative fixture per check in §4.5; compatibility fixtures (§4.6); synthetic timestamps; one effective expectation per minor; default selection returns verified cases only |
 | Admission | Every case in range passes server-side dry run on each pinned minor's CRDs |
 | Runner, no cluster | Response classification, including overlap and `ambiguous`; gate logic over recorded admin output, including a rejected RDS update and a changed `version_info` |
-| Runner, kind | Every seed case on v2.5.2. Negative tests: a known-wrong fixture fails; a stale-RDS fixture (the proxy's xDS connection is cut by a NetworkPolicy, then a route is edited so status moves on but RDS does not) must not pass the gate; a tunnel failure is `setup-failed`, not `no-listener` |
+| Runner, kind | Every seed case on v2.5.2. Negative tests: a known-wrong fixture fails; a stale-RDS fixture (a NetworkPolicy blocks the proxy's egress to the controller's xDS port 9977, the controller is restarted so the proxy cannot reconnect, then a route is edited so status moves on but RDS does not) must not pass the gate, which catches it through `update_failure` (D-030); a tunnel failure is `setup-failed`, not `no-listener` |
 | Release | `GOWORK=off` import and install checks (§11.4) |
 
 ## 14. Open questions for the owner

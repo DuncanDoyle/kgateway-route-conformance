@@ -187,3 +187,14 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 **Decision:** A `schemaVersion` the loader does not know skips the case as "needs a newer loader", whatever other errors it has. The one exception is a value no version allows, such as `method: HEAD`: it always rejects the case. A newer schema version may change any rule, so the current schema cannot judge the rest of the case. (parent's call; the owner can override)
 **Alternatives:** Validate the rest against the current schema: it would reject valid newer cases.
 **Consequences:** Typos in `schemaVersion` read as "newer"; `TestLoadEmbedded` (zero skips) catches them in this repo.
+
+## D-030 — Runner facts from step 1.2 on kind (2026-11-30, phase 1; amends D-015, D-016)
+**Context:** Plan step 1.2 checked the design's "(inferred)" facts on kind with kgateway v2.5.2 (kind v0.33.0, Kubernetes v1.37.0, Envoy 1.39.6).
+**Decision:**
+1. Echo image `registry.k8s.io/gateway-api/conformance/echo-basic:v0.1.0` by index digest; the node pulls it. (user, 2026-11-30)
+2. The stale-RDS fixture blocks the proxy's xDS port and restarts the controller, so the proxy is disconnected and stale. A connected-but-stale fixture is not built. (user, 2026-11-30)
+3. Gate step 3 also requires LDS, RDS and CDS `update_failure` to stay flat: `control_plane.connected_state` reads 1 during reconnect attempts. (parent's call)
+4. Gate step 4 checks the route configuration's `last_updated` against the last write's second and requires a changed `version_info`; listener `last_updated` is not checked, because route edits do not move it. (parent's call)
+5. `no-listener` needs `connect: connection refused` on the error stream. Any error-stream message closes the whole port-forward connection, so each `no-listener` probe uses its own connection. (parent's call)
+**Alternatives:** Keep `connected_state` alone: the stale fixture passes the gate about half the time.
+**Consequences:** Design §6.2, §6.5, §7, §9.2, §9.4, §9.5 and §13 are updated, and their "(inferred)" markers removed. `delegation-unresolved-child` stays inferred until step 1.3, although kind already returned the replacement response for an excluded child. The reserved echo paths of check 10 (`/health`, `/status/`, `/ws`) still cite the v1.5.1 echo source and are rechecked for v0.1.0 in step 1.3.
