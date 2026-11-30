@@ -4,7 +4,7 @@
 **Date:** 2026-11-29
 **Base:** `ca95d5b` (the setup commit on `main`)
 **Roadmap:** `docs/roadmap.md`, Phase 1
-**Decisions:** D-001 … D-031 in `docs/decisions.md`
+**Decisions:** D-001 … D-032 in `docs/decisions.md`
 **kgateway refs:** at the tags named. Every kgateway path in this document was checked with `gh api repos/kgateway-dev/kgateway/contents/<path>?ref=<tag>` on 2026-11-29.
 
 Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 2026-11-29)" is a call by the coordinating session that the owner can override; "(our call)" is a decision this design makes; "(inferred)" is a fact or behaviour this design assumes but did not verify. Plan step 1.2 confirms every "(inferred)" runner fact on v2.5.2 before more runner code is written.
@@ -38,6 +38,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-029 | An unknown `schemaVersion` skips the whole case, except for values no version allows | (parent's call, 2026-11-30) | §4.6 |
 | D-030 | Runner facts from kind: echo image v0.1.0, `update_failure` in the gate, route-config freshness by `version_info`, one connection per `no-listener` probe | mixed (user and parent's call, 2026-11-30) | §6.2, §9.4, §9.5 |
 | D-031 | Case setup writes HTTPRoutes last, after the proxy serves; the gate baseline is read before them | (parent's call, 2026-11-30) | §9.3, §9.4 |
+| D-032 | Step 1.3 findings: echo v0.1.0 reserved paths; same-port listener isolation | (parent's call, 2026-11-30) | §4.5, §12 |
 
 ## 1. Intent and why
 
@@ -192,7 +193,7 @@ The loader rejects a case when:
 7. An expectation names a route, rule, listener or backend that is not in the case, or a rule index out of range; or a `backend` is not referenced by the expected rule.
 8. `createOrder` is present but misses an HTTPRoute, names a missing object, or names one twice.
 9. A `settings` key is `KGW_ENABLE_ROUTE_SOURCE_METADATA` (the runner sets it), or a known key has a value outside its list (§7). A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader" (D-028).
-10. A request path starts with `/health`, `/status/` or `/ws`. The echo image answers these itself (`echo-basic.go` at gateway-api v1.5.1).
+10. A request path starts with `/health`, `/status/`, `/retry/` or `/ws` after `//` is collapsed to `/`. The echo image answers these itself and collapses `//` before routing (`echo-basic/echo-basic.go` at `kubernetes-sigs/gateway-api-conformance-images` v0.1.0; D-032).
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.
 12. A `no-match` request in a case with the `no-fallthrough` feature has no `control`, or its `control` is not a `match` request.
 
@@ -442,15 +443,15 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | `tie-creation-time` | authored | Full tie; the older route wins although its name sorts later | match; `gateway-api-core` |
 | `tie-creation-time-flip` | authored | Same routes, ages reversed: the winner flips | match; `gateway-api-core` |
 | `vhost-miss-no-fallthrough` | authored | A miss in the selected virtual host does not fall through to another listener; a control request proves the other route is live | no-match, match; `no-fallthrough` |
-| `same-port-wildcard-listener` | authored | A route on a wildcard listener competes in an exact host's virtual host on the same port | match |
+| `same-port-wildcard-listener` | authored | On one port a host belongs to the most specific listener: a wildcard listener's route that names the exact listener's host does not compete there; a control proves it is live elsewhere (D-032). Applies from 2.4 (listener isolation). | match |
 | `no-listener-port` | authored | Request to a port with no listener, with a control on a listening port | no-listener, match |
 | `delegation-basic` | e2e `basic.yaml` | Parent delegates to children by path | match, no-match |
 | `delegation-matcher-inheritance` | e2e `matcher_inheritance.yaml` | Child inherits parent matchers | match, no-match |
 | `delegation-relative-paths` | inputs `relative_paths.yaml` | Relative child paths | match |
-| `delegation-unresolved-child` | authored on the e2e `unresolved_child.yaml` pattern | Wildcard delegation to a namespace with no routes, next to a forwarding rule in the same parent | replaced (inferred), match |
+| `delegation-unresolved-child` | authored on the e2e `unresolved_child.yaml` pattern | Wildcard delegation to a namespace with no routes, next to a forwarding rule in the same parent | replaced match |
 | `delegated-vs-standalone-tie` | authored | Delegated and standalone entries share one sort; the tie falls to the root's age | match |
 
-`delegation-unresolved-child` replaces the earlier `delegation-unresolved-ref`, which was not admissible (§4.5). The `replaced` outcome for the unresolved rule is inferred from the translator golden `outputs/delegation/unresolved_ref.yaml` at v2.5.2, which shows the 500 direct response; step 1.3 proves it on kind or changes the expectation with evidence.
+`delegation-unresolved-child` replaces the earlier `delegation-unresolved-ref`, which was not admissible (§4.5). Its `replaced` outcome was proven on kind with v2.5.2 in step 1.3 (D-032).
 
 **Phase 2** (all minors):
 
