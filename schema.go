@@ -71,7 +71,8 @@ func validateSchema(caseName string, doc any) (schemaResult, error) {
 			continue
 		case *kind.Enum:
 			got, ok := k.Got.(string)
-			if ok && forbidden[leaf.InstanceLocation[len(leaf.InstanceLocation)-1]] == got {
+			bad, isForbidden := forbidden[leaf.InstanceLocation[len(leaf.InstanceLocation)-1]]
+			if ok && isForbidden && bad == got {
 				res.invalid = append(res.invalid, &CaseError{Case: caseName, Field: loc, Message: fmt.Sprintf("value %q is not allowed in v1alpha1", got)})
 				continue
 			}

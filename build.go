@@ -73,11 +73,12 @@ func (b *builder) build() *Case {
 	}
 	b.parseResources()
 	b.model()
+	b.checkEvidenceHeaders()
 	b.checkGateways()
 	b.deriveMarkers()
 	b.checkNonForwarding()
 	b.checkCreateOrder()
-	cs.Profile = b.checkSettings()
+	cs.Profile = profileName(raw.Settings)
 	b.buildRequests()
 	b.checkControls()
 	b.buildObjects()
@@ -302,20 +303,19 @@ func (b *builder) checkCreateOrder() {
 	}
 }
 
-// checkSettings applies check 9 and returns the case's profile name.
-func (b *builder) checkSettings() string {
-	s := b.raw.Settings
+// checkSettings applies check 9. It runs before the unknown-key skip, so those
+// rejections are never masked.
+func checkSettings(errs *caseErrors, s map[string]string) {
 	for _, k := range slices.Sorted(maps.Keys(s)) {
 		if k == runnerSetting {
-			b.errs.add(9, "settings."+k, "the runner sets this key; a case must not")
+			errs.add(9, "settings."+k, "the runner sets this key; a case must not")
 			continue
 		}
 		allowed, ok := settingsAllowList[k]
 		if ok && !slices.Contains(allowed, s[k]) {
-			b.errs.add(9, "settings."+k, fmt.Sprintf("value %q is not one of %s", s[k], strings.Join(allowed, ", ")))
+			errs.add(9, "settings."+k, fmt.Sprintf("value %q is not one of %s", s[k], strings.Join(allowed, ", ")))
 		}
 	}
-	return profileName(s)
 }
 
 // unknownSettings returns the KGW_* keys this loader does not know, as field paths.
@@ -634,6 +634,26 @@ func (b *builder) chainEligible(chain []*route) bool {
 		}
 	}
 	return false
+}
+
+// checkEvidenceHeaders rejects, in a chain-evidence case, any rule that adds an
+// x-rc-via-* header other than its own, so the header proves which rule ran.
+func (b *builder) checkEvidenceHeaders() {
+	if !b.out.HasFeature(featureChainEvidence) {
+		return
+	}
+	for _, ref := range b.routeOrder {
+		rt := b.routes[ref]
+		for _, ru := range rt.rules {
+			own := chainHeader(ref, ru.index)
+			for _, h := range slices.Sorted(maps.Keys(ru.headers)) {
+				if strings.HasPrefix(h, chainHeaderPrefix) && h != own {
+					b.errs.add(0, fmt.Sprintf("%s spec.rules[%d]", rt.obj.field, ru.index),
+						fmt.Sprintf("adds %s, but a rule may add only its own evidence header %s", h, own))
+				}
+			}
+		}
+	}
 }
 
 // chainHeader is the header a delegating parent rule adds for chain evidence (§6.5).

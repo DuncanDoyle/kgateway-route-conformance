@@ -3,6 +3,7 @@ package routeconformance
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 )
 
@@ -22,7 +23,11 @@ func loadCoverage(fsys fs.FS, dirs map[string]bool) (map[string][]Verification, 
 		return nil, fmt.Errorf("coverage.yaml: %w", err)
 	}
 	var f coverageFile
-	if err := decodeStrict(data, &f); err != nil {
+	err = decodeStrict(data, &f)
+	if errors.Is(err, io.EOF) {
+		return nil, nil // empty or comment-only: nothing verified
+	}
+	if err != nil {
 		return nil, fmt.Errorf("coverage.yaml: %w", err)
 	}
 	for name, vs := range f.Cases {

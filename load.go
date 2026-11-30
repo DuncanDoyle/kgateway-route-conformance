@@ -122,6 +122,11 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	if err := decodeOne(data, &raw); err != nil {
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
+	settingsErrs := &caseErrors{caseName: dirName}
+	checkSettings(settingsErrs, raw.Settings)
+	if err := settingsErrs.err(); err != nil {
+		return nil, nil, err
+	}
 	if unknown := unknownSettings(raw.Settings); len(unknown) > 0 {
 		return nil, &Skip{Case: dirName, Fields: unknown}, nil
 	}
