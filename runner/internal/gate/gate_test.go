@@ -15,12 +15,12 @@ import (
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/envoyadmin"
 )
 
-const podUID = "0d6c2b1e-3f7a-4c55-8a5e-2b9f0e7d1c34"
+const podUID = "a5270c4b-1ad0-49c6-9372-98d8ba6c2de5"
 
 var (
 	// lastWrite is the managedFields time of the edit of infra/parent (generation 2).
-	lastWrite = time.Date(2026, 11, 30, 14, 33, 9, 0, time.UTC)
-	readAt    = time.Date(2026, 11, 30, 14, 33, 14, 0, time.UTC)
+	lastWrite = time.Date(2026, 11, 30, 15, 16, 8, 0, time.UTC)
+	readAt    = time.Date(2026, 11, 30, 15, 16, 17, 0, time.UTC)
 )
 
 func readFile(t *testing.T, path ...string) []byte {
@@ -101,7 +101,7 @@ func TestGatePasses(t *testing.T) {
 	if !got.Pass {
 		t.Fatalf("gate failed at %s: %s", got.Step, got.Reason)
 	}
-	want := map[string]string{"listener/listener~8080": "13046254283392413005", "route/listener~8080": "7739510248541977321"}
+	want := map[string]string{"listener/listener~8080": "4868590658459950969", "route/listener~8080": "3808520053754832587"}
 	if got.Fingerprint.PodUID != podUID || !maps.Equal(got.Fingerprint.Versions, want) {
 		t.Errorf("fingerprint %+v", got.Fingerprint)
 	}
@@ -125,7 +125,7 @@ func TestGateBlocks(t *testing.T) {
 		step   Step
 	}{
 		{"rejected RDS", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
-			s.Stats["http.http.rds.listener~8080.update_rejected"]++
+			s.Stats["http.http_8080.rds.listener~8080.update_rejected"]++
 		}, StepConnected},
 		{"rejected LDS", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
 			s.Stats["listener_manager.lds.update_rejected"]++
@@ -137,10 +137,10 @@ func TestGateBlocks(t *testing.T) {
 			s.Stats["control_plane.connected_state"] = 0
 		}, StepConnected},
 		{"unchanged route version_info", func(s *Snapshot, b *Baseline, _ **Snapshot) {
-			b.RouteVersions["listener~8080"] = "7739510248541977321"
+			b.RouteVersions["listener~8080"] = "3808520053754832587"
 		}, StepConfig},
 		{"route config older than the last write", func(s *Snapshot, b *Baseline, _ **Snapshot) {
-			b.LastWrite = time.Date(2026, 11, 30, 14, 33, 11, 300_000_000, time.UTC)
+			b.LastWrite = time.Date(2026, 11, 30, 15, 16, 9, 0, time.UTC)
 		}, StepConfig},
 		{"no listener on a sent-to port", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
 			s.ConfigDump.Listeners = slices.DeleteFunc(slices.Clone(s.ConfigDump.Listeners), func(l envoyadmin.Listener) bool { return l.Port == 8080 })
@@ -165,11 +165,11 @@ func TestGateBlocks(t *testing.T) {
 		}, StepStatus},
 		{"child status behind its generation", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
 			s.Routes = slices.Clone(s.Routes)
-			s.Routes[1] = setGeneration(t, s.Routes[1], 2)
+			s.Routes[1] = setGeneration(t, s.Routes[1], 3)
 		}, StepStatus},
 		{"child without status from the parent", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
 			s.Routes = slices.Clone(s.Routes)
-			s.Routes[2] = withoutStatus(t, s.Routes[2])
+			s.Routes[3] = withoutStatus(t, s.Routes[3])
 		}, StepStatus},
 		{"backend without a healthy endpoint", func(s *Snapshot, _ *Baseline, _ **Snapshot) {
 			s.Clusters = maps.Clone(s.Clusters)

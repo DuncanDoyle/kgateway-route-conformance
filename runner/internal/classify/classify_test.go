@@ -17,10 +17,10 @@ func echoBody(t *testing.T, service, namespace string, via ...string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := strings.Replace(string(data), `"service": "echo-a"`, `"service": "`+service+`"`, 1)
-	s = strings.Replace(s, `"namespace": "team-a"`, `"namespace": "`+namespace+`"`, 1)
+	s := strings.Replace(string(data), `"service":"echo-a"`, `"service":"`+service+`"`, 1)
+	s = strings.Replace(s, `"namespace":"team-a"`, `"namespace":"`+namespace+`"`, 1)
 	if via != nil {
-		s = strings.Replace(s, `"X-Rc-Via-Infra.parent.0": ["1"]`, `"`+strings.Join(via, `": ["1"], "`)+`": ["1"]`, 1)
+		s = strings.Replace(s, `"X-Rc-Via-Infra.parent.0":["1"]`, `"`+strings.Join(via, `":["1"],"`)+`":["1"]`, 1)
 	}
 	return []byte(s)
 }

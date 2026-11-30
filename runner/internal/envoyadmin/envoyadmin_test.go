@@ -22,10 +22,10 @@ func TestParseStats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s["control_plane.connected_state"] != 1 || s["http.http.rds.listener~8080.update_success"] != 3 {
+	if s["control_plane.connected_state"] != 1 || s["http.http_8080.rds.listener~8080.update_success"] != 4 {
 		t.Errorf("unexpected stats: %v", s)
 	}
-	if _, ok := s["http.http.downstream_rq_time"]; ok {
+	if _, ok := s["http.admin.downstream_rq_time"]; ok {
 		t.Error("histogram parsed as a counter")
 	}
 }
@@ -36,7 +36,7 @@ func TestParseConfigDump(t *testing.T) {
 		t.Fatal(err)
 	}
 	l, ok := d.ActiveListenerOn(8080)
-	if !ok || l.Static || l.VersionInfo != "13046254283392413005" || !slices.Equal(l.RouteConfigNames, []string{"listener~8080"}) {
+	if !ok || l.Static || l.VersionInfo != "4868590658459950969" || !slices.Equal(l.RouteConfigNames, []string{"listener~8080"}) {
 		t.Fatalf("listener 8080: %+v %v", l, ok)
 	}
 	if _, ok := d.ActiveListenerOn(9091); !ok {
@@ -49,8 +49,8 @@ func TestParseConfigDump(t *testing.T) {
 	if !ok {
 		t.Fatal("route config listener~8080 missing")
 	}
-	wantTime := time.Date(2026, 11, 30, 14, 33, 10, 512_000_000, time.UTC)
-	if rc.VersionInfo != "7739510248541977321" || !rc.LastUpdated.Equal(wantTime) {
+	wantTime := time.Date(2026, 11, 30, 15, 16, 8, 386_000_000, time.UTC)
+	if rc.VersionInfo != "3808520053754832587" || !rc.LastUpdated.Equal(wantTime) {
 		t.Errorf("route config: %+v", rc)
 	}
 	if !slices.Equal(rc.Clusters, []string{"kube_team-a_echo-a_8080", "kube_team-a_echo-b_8080"}) {
@@ -87,14 +87,14 @@ func TestParseClusters(t *testing.T) {
 	if got := c["kube_team-a_echo-a_8080"]; got != (ClusterStatus{Hosts: 1, Healthy: 1}) {
 		t.Errorf("echo-a: %+v", got)
 	}
-	if got := c["kube_team-a_echo-b_8080"]; got != (ClusterStatus{Hosts: 1, Healthy: 0}) {
-		t.Errorf("echo-b with a failed outlier check: %+v", got)
+	if got := c["kube_team-a_echo-b_8080"]; got != (ClusterStatus{}) {
+		t.Errorf("echo-b without endpoints: %+v", got)
 	}
 }
 
 func TestParseServerInfo(t *testing.T) {
 	v, err := ParseServerInfo(read(t, "server_info.json"))
-	if err != nil || v != "0123456789abcdef0123456789abcdef01234567/1.39.6/Clean/RELEASE/BoringSSL" {
+	if err != nil || v != "aacd0340210b536e99ec44ebe59ab9d16b259552/1.39.6/Clean/RELEASE/BoringSSL" {
 		t.Errorf("version %q, err %v", v, err)
 	}
 }
