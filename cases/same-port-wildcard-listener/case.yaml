@@ -1,7 +1,7 @@
 schemaVersion: v1alpha1
 name: same-port-wildcard-listener
 description: On one port, a host belongs to the most specific listener; a wildcard listener's route that names the exact listener's host does not compete there, although its rule is more specific.
-kgateway: {min: "2.3"}
+kgateway: {min: "2.4"}
 resources: [gateway.yaml, routes.yaml]
 requests:
   - name: exact-host-owned
