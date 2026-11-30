@@ -1,57 +1,153 @@
 // Command runner is the reference runner of the kgateway route conformance corpus.
-// It has one command so far: "version", which prints the runner version and the
-// version of the corpus it embeds.
+//
+//	runner version
+//	runner run -minor 2.5 [-profile default] [-case a,b] [-out report.yaml]
+//	           [-diagnostics dir] [-chart-crds ref@version] [-chart-kgateway ref@version]
+//
+// "run" needs the cluster support, which is not built yet; until then it
+// records every case it would run as setup-failed.
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
 	"runtime/debug"
+	"strings"
 
-	routeconformance "github.com/DuncanDoyle/kgateway-route-conformance"
+	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
 
+// installer creates clusters; nil until the cluster support exists.
+var installer run.Installer
+
 func main() {
-	if len(os.Args) != 2 || os.Args[1] != "version" {
-		fmt.Fprintln(os.Stderr, "usage: runner version")
-		os.Exit(2)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := realMain(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags]")
+		return 2
 	}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
-		fmt.Fprintln(os.Stderr, "no build info")
-		os.Exit(1)
+		fmt.Fprintln(stderr, "no build info")
+		return 1
 	}
-	fmt.Printf("runner %s\ncorpus %s\n", moduleVersion(bi.Main, bi), corpusVersion(bi))
+	switch args[0] {
+	case "version":
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, "usage: runner version")
+			return 2
+		}
+		fmt.Fprintf(stdout, "runner %s\ncorpus %s\n", report.RunnerVersion(bi), report.CorpusVersion(bi))
+		return 0
+	case "run":
+		return runCmd(ctx, args[1:], bi, stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "unknown command %q\n", args[0])
+	return 2
 }
 
-// corpusVersion returns the version of the root module the runner was built with,
-// or "devel" plus the commit in a source build.
-func corpusVersion(bi *debug.BuildInfo) string {
-	for _, d := range bi.Deps {
-		if d.Path == routeconformance.ModulePath {
-			return moduleVersion(*d, bi)
-		}
+func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("run", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	minor := fl.String("minor", "", "kgateway minor to run, such as 2.5 (required)")
+	profile := fl.String("profile", rc.DefaultProfile, "profile to run")
+	cases := fl.String("case", "", "comma-separated case names; empty runs all")
+	out := fl.String("out", "", "report file; empty writes to stdout")
+	diag := fl.String("diagnostics", "", "directory for the diagnostics of failed cases")
+	crds := fl.String("chart-crds", "", "override the kgateway-crds chart as ref@version")
+	kgw := fl.String("chart-kgateway", "", "override the kgateway chart as ref@version")
+	if err := fl.Parse(args); err != nil {
+		return 2
 	}
-	return "unknown"
+	if *minor == "" || fl.NArg() != 0 {
+		fmt.Fprintln(stderr, "run: -minor is required and takes no arguments")
+		return 2
+	}
+	pins, err := versions.For(*minor)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	charts, err := chartOverrides(pins.Charts, *crds, *kgw)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	corpus, err := rc.Load()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	e := &run.Engine{
+		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
+		Installer: installer, DiagnosticsDir: *diag,
+		Header: report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
+	}
+	if *cases != "" {
+		e.Cases = strings.Split(*cases, ",")
+	}
+	r, runErr := e.Run(ctx)
+	if err := writeReport(r, *out, stdout); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if runErr != nil {
+		fmt.Fprintln(stderr, runErr)
+		return 1
+	}
+	if !r.OK() {
+		return 1
+	}
+	return 0
 }
 
-// moduleVersion returns m's version, or "devel" plus the build's commit when m is
-// built from source.
-func moduleVersion(m debug.Module, bi *debug.BuildInfo) string {
-	if m.Replace != nil {
-		m = *m.Replace
+// chartOverrides returns the pinned charts with any "ref@version" overrides applied.
+func chartOverrides(pinned versions.Charts, crds, kgw string) (*versions.Charts, error) {
+	if crds == "" && kgw == "" {
+		return nil, nil
 	}
-	if m.Version != "" && m.Version != "(devel)" {
-		return m.Version
-	}
-	v := "devel"
-	for _, s := range bi.Settings {
-		switch {
-		case s.Key == "vcs.revision":
-			v += " " + s.Value
-		case s.Key == "vcs.modified" && s.Value == "true":
-			v += " (modified)"
+	c := pinned
+	for _, o := range []struct {
+		flag, value string
+		chart       *versions.Chart
+	}{{"chart-crds", crds, &c.CRDs}, {"chart-kgateway", kgw, &c.Kgateway}} {
+		if o.value == "" {
+			continue
 		}
+		i := strings.LastIndex(o.value, "@")
+		if i <= 0 || i == len(o.value)-1 {
+			return nil, fmt.Errorf("-%s: want ref@version, got %q", o.flag, o.value)
+		}
+		*o.chart = versions.Chart{Ref: o.value[:i], Version: o.value[i+1:]}
 	}
-	return v
+	return &c, nil
+}
+
+func writeReport(r *report.Report, path string, stdout io.Writer) (err error) {
+	if r == nil {
+		return errors.New("no report")
+	}
+	if path == "" {
+		return report.Write(stdout, r)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	return report.Write(f, r)
 }

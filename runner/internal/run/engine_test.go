@@ -1,0 +1,317 @@
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/classify"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/corpustest"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/envoyadmin"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/gate"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/nolistener"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
+)
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.t }
+
+func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
+	c.t = c.t.Add(d)
+	return nil
+}
+
+const uid = "pod-1"
+
+// fakeEnv serves a converged proxy for the sample case.
+type fakeEnv struct {
+	clock *fakeClock
+	snaps int
+	// mutate changes the n-th snapshot (from 1).
+	mutate func(n int, s *gate.Snapshot)
+	// respond overrides the response per path; nil uses the converged answers.
+	respond  func(path string, attempt int) Observation
+	attempts map[string]int
+	torndown bool
+}
+
+func (f *fakeEnv) Baseline() gate.Baseline {
+	return gate.Baseline{LastWrite: time.Date(2026, 11, 30, 14, 33, 9, 0, time.UTC)}
+}
+
+func (f *fakeEnv) Snapshot(context.Context) (gate.Snapshot, error) {
+	f.snaps++
+	s := gate.Snapshot{
+		At:   f.clock.Now(),
+		Pods: []gate.Pod{{UID: uid, Ready: true}},
+		Gateway: map[string]any{
+			"metadata": map[string]any{"name": "gw", "namespace": "infra", "generation": float64(1)},
+			"status": map[string]any{"conditions": []any{
+				map[string]any{"type": "Programmed", "status": "True", "observedGeneration": float64(1)},
+			}},
+		},
+		Stats: envoyadmin.Stats{"control_plane.connected_state": 1, "http.http.rds.listener~8080.update_rejected": 0},
+		ConfigDump: envoyadmin.ConfigDump{
+			Listeners: []envoyadmin.Listener{{Name: "listener~8080", Port: 8080, Active: true, VersionInfo: "1", RouteConfigNames: []string{"listener~8080"}}},
+			RouteConfigs: []envoyadmin.RouteConfig{{Name: "listener~8080", VersionInfo: "7",
+				LastUpdated: time.Date(2026, 11, 30, 14, 33, 10, 0, time.UTC),
+				Clusters:    []string{"kube_team-a_echo-a_8080", "kube_team-a_echo-b_8080", "kube_infra_shared_8080"}}},
+		},
+		Clusters: envoyadmin.Clusters{
+			"kube_team-a_echo-a_8080": {Hosts: 1, Healthy: 1},
+			"kube_team-a_echo-b_8080": {Hosts: 1, Healthy: 1},
+		},
+	}
+	if f.mutate != nil {
+		f.mutate(f.snaps, &s)
+	}
+	return s, nil
+}
+
+func echo(service, namespace string, via ...string) Observation {
+	headers := map[string][]string{"User-Agent": {"Go-http-client/1.1"}}
+	for _, v := range via {
+		headers[v] = []string{"1"}
+	}
+	body, _ := json.Marshal(map[string]any{"service": service, "namespace": namespace, "headers": headers})
+	return Observation{Response: &classify.Response{Status: 200, Body: body}}
+}
+
+func refusal() Observation {
+	pod := gate.Pod{UID: uid, Ready: true}
+	return Observation{NoResponse: &nolistener.Evidence{
+		Port: 8099, PodBefore: pod, PodAfter: pod,
+		ErrorStream: "dial tcp4 127.0.0.1:8099: connect: connection refused",
+	}}
+}
+
+func converged(path string) Observation {
+	switch path {
+	case "/a/1":
+		return echo("echo-a", "team-a", "X-Rc-Via-Infra.parent.0")
+	case "/b/1":
+		return echo("echo-b", "team-a", "X-Rc-Via-Infra.parent.1")
+	case "/r":
+		return Observation{Response: &classify.Response{Status: 302, Header: http.Header{"Location": {"http://example.com/new"}}}}
+	case "/s1":
+		return echo("shared", "infra")
+	default:
+		return Observation{Response: &classify.Response{Status: 404}}
+	}
+}
+
+func (f *fakeEnv) Send(_ context.Context, r *rc.Request) (Observation, error) {
+	key := r.Name
+	f.attempts[key]++
+	if r.Port == 8099 {
+		return refusal(), nil
+	}
+	if f.respond != nil {
+		return f.respond(r.Path, f.attempts[key]), nil
+	}
+	return converged(r.Path), nil
+}
+
+func (f *fakeEnv) EnvoyVersion(context.Context) (string, error) { return "x/1.39.6/Clean", nil }
+
+func (f *fakeEnv) SaveDiagnostics(context.Context, string) error { return nil }
+
+func (f *fakeEnv) Teardown(context.Context) error { f.torndown = true; return nil }
+
+type fakeCluster struct {
+	env    CaseEnv
+	closed bool
+}
+
+func (c *fakeCluster) SetupCase(context.Context, *rc.Case) (CaseEnv, error) { return c.env, nil }
+
+func (c *fakeCluster) Close(context.Context) error { c.closed = true; return nil }
+
+type fakeInstaller struct {
+	cluster *fakeCluster
+	cfg     ClusterConfig
+}
+
+func (i *fakeInstaller) Install(_ context.Context, cfg ClusterConfig) (Cluster, error) {
+	i.cfg = cfg
+	return i.cluster, nil
+}
+
+func engine(t *testing.T, env *fakeEnv) (*Engine, *fakeInstaller) {
+	t.Helper()
+	pins, err := versions.For("2.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.clock = &fakeClock{t: time.Date(2026, 11, 30, 14, 33, 12, 0, time.UTC)}
+	env.attempts = map[string]int{}
+	inst := &fakeInstaller{cluster: &fakeCluster{env: env}}
+	return &Engine{Corpus: corpustest.Corpus(t), Minor: "2.5", Pins: pins, Installer: inst, Clock: env.clock}, inst
+}
+
+func results(r *report.Report) map[string]report.Entry {
+	m := map[string]report.Entry{}
+	for _, e := range r.Requests {
+		m[e.Request] = e
+	}
+	return m
+}
+
+func TestRunPasses(t *testing.T) {
+	env := &fakeEnv{}
+	e, inst := engine(t, env)
+	r, err := e.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Totals != (report.Totals{Total: 6, Passed: 5, UnprovableDeclared: 1}) {
+		t.Errorf("totals %+v", r.Totals)
+		for _, ent := range r.Requests {
+			t.Logf("%s: %s %s", ent.Request, ent.Result, ent.Reason)
+		}
+	}
+	if got := results(r)["closed"]; got.Observed.Class != string(classify.ClassRefused) || got.Attempts != 3 {
+		t.Errorf("closed: %+v", got)
+	}
+	if inst.cfg.Settings["KGW_ENABLE_ROUTE_SOURCE_METADATA"] != "true" || !env.torndown || !inst.cluster.closed {
+		t.Errorf("settings %v, torn down %v, closed %v", inst.cfg.Settings, env.torndown, inst.cluster.closed)
+	}
+	if r.Header.Envoy == "" || r.Header.Kgateway != "v2.5.2" || len(r.Header.Charts) != 2 {
+		t.Errorf("header %+v", r.Header)
+	}
+}
+
+func TestRunGateTimesOut(t *testing.T) {
+	env := &fakeEnv{mutate: func(_ int, s *gate.Snapshot) { s.Stats["control_plane.connected_state"] = 0 }}
+	e, _ := engine(t, env)
+	r, err := e.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Totals.Failed != 6 {
+		t.Fatalf("totals %+v", r.Totals)
+	}
+	if reason := r.Requests[0].Reason; !strings.Contains(reason, "gate step connected") || !strings.Contains(reason, "timed out") {
+		t.Errorf("reason %q", reason)
+	}
+}
+
+func TestRunRejectedRDSDuringGate(t *testing.T) {
+	// The counter grows after the first read: the gate must not pass.
+	env := &fakeEnv{mutate: func(n int, s *gate.Snapshot) {
+		if n > 1 {
+			s.Stats["http.http.rds.listener~8080.update_rejected"] = 1
+		}
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if r.Totals.Failed != 6 || !strings.Contains(r.Requests[0].Reason, "update_rejected") {
+		t.Errorf("totals %+v, reason %q", r.Totals, r.Requests[0].Reason)
+	}
+}
+
+func TestRunUnsettled(t *testing.T) {
+	env := &fakeEnv{respond: func(path string, attempt int) Observation {
+		if path == "/a/1" && attempt%2 == 0 {
+			return echo("echo-b", "team-a")
+		}
+		return converged(path)
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	got := results(r)["via-a"]
+	if got.Result != report.Unstable || got.Attempts != DefaultMaxAttempts {
+		t.Errorf("via-a: %+v", got)
+	}
+}
+
+func TestRunInvalidation(t *testing.T) {
+	// Probe invalidation: the restart count moves once, after the gate passed.
+	gatePassed := 0
+	env := &fakeEnv{}
+	env.mutate = func(n int, s *gate.Snapshot) {
+		if gatePassed == 0 && n == 4 {
+			gatePassed = n
+		}
+		if gatePassed > 0 && n > gatePassed {
+			s.Pods[0].Restarts = 1
+		}
+	}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	for _, ent := range r.Requests {
+		if ent.GateRestarts != 1 || (ent.Result != report.Pass && ent.Result != report.UnprovableDeclared) {
+			t.Errorf("%s: %s, gate restarts %d (%s)", ent.Request, ent.Result, ent.GateRestarts, ent.Reason)
+		}
+	}
+}
+
+func TestRunInvalidatedTooOften(t *testing.T) {
+	// Every request's probes move the route version, so no gate run survives them.
+	env := &fakeEnv{}
+	env.mutate = func(_ int, s *gate.Snapshot) {
+		sends := 0
+		for _, n := range env.attempts {
+			sends += n
+		}
+		s.ConfigDump.RouteConfigs[0].VersionInfo = fmt.Sprint(sends)
+	}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if r.Totals.Unstable != 6 || !strings.Contains(r.Requests[0].Reason, "invalidated 3 times") {
+		t.Errorf("totals %+v, reason %q", r.Totals, r.Requests[0].Reason)
+	}
+}
+
+func TestRunTunnelFailure(t *testing.T) {
+	env := &fakeEnv{}
+	e, _ := engine(t, env)
+	e.Installer.(*fakeInstaller).cluster.env = &tunnelEnv{env}
+	r, _ := e.Run(context.Background())
+	got := results(r)["closed"]
+	if got.Result != report.SetupFailed || !strings.Contains(got.Reason, "tunnel failure") {
+		t.Errorf("closed: %+v", got)
+	}
+}
+
+// tunnelEnv loses the Pod's sandbox on the no-listener probe.
+type tunnelEnv struct{ *fakeEnv }
+
+func (t *tunnelEnv) Send(ctx context.Context, r *rc.Request) (Observation, error) {
+	if r.Port == 8099 {
+		o := refusal()
+		o.NoResponse.ErrorStream = `network namespace for sandbox "b40868d714a8" is closed`
+		return o, nil
+	}
+	return t.fakeEnv.Send(ctx, r)
+}
+
+func TestRunSkipsOutOfRange(t *testing.T) {
+	env := &fakeEnv{}
+	e, inst := engine(t, env)
+	e.Minor = "2.4"
+	r, err := e.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Totals.Skipped != 6 || r.Totals.Total != 6 || inst.cfg.Pins.Minor != "" {
+		t.Errorf("totals %+v; installed %v", r.Totals, inst.cfg.Pins.Minor != "")
+	}
+}
+
+func TestRunWithoutInstaller(t *testing.T) {
+	env := &fakeEnv{}
+	e, _ := engine(t, env)
+	e.Installer = nil
+	r, err := e.Run(context.Background())
+	if err == nil || r.Totals.SetupFailed != 6 {
+		t.Errorf("err %v, totals %+v", err, r.Totals)
+	}
+}
