@@ -1,0 +1,47 @@
+schemaVersion: v1alpha1
+name: sample
+description: Runner test case with every response class the runner sorts.
+kgateway: {min: "2.5"}
+features: [delegation, chain-evidence]
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: infra, name: parent}
+    rule: {index: 2}
+    signature: {status: 302, headers: {location: "http://example.com/new"}}
+requests:
+  - name: via-a
+    request: {port: 8080, host: example.com, path: /a/1}
+    expect:
+      outcome: match
+      route: {namespace: team-a, name: child}
+      rule: {index: 0}
+      backend: {namespace: team-a, name: echo-a, port: 8080}
+      listener: {name: http}
+      chain: ["infra/parent#0", team-a/child]
+  - name: via-b
+    request: {port: 8080, host: example.com, path: /b/1}
+    expect:
+      outcome: match
+      route: {namespace: team-a, name: child}
+      rule: {index: 1}
+      backend: {namespace: team-a, name: echo-b, port: 8080}
+      chain: ["infra/parent#1", team-a/child]
+  - name: redirect
+    request: {port: 8080, host: example.com, path: /r}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: parent}
+      rule: {index: 2}
+  - name: shared
+    request: {port: 8080, host: example.com, path: /s1}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: shared-one}
+      rule: {index: 0}
+      unprovable: {reason: Both shared routes send to one marker.}
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+  - name: closed
+    request: {port: 8099, host: example.com, path: /a/1}
+    expect: {outcome: no-listener}
