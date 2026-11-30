@@ -1,12 +1,12 @@
 schemaVersion: v1alpha1
 name: delegated-vs-standalone-tie
-description: A delegated entry and a standalone entry tie on every match step; the tie falls to the age of the delegated entry's root route, not the child's.
+description: A delegated entry and a standalone entry tie on every match step; the tie falls to the age of the delegated entry's root route, not the child's age or the root's name.
 kgateway: {min: "2.3"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]
 createOrder:
-  - [infra/root]
-  - [infra/standalone]
+  - [infra/z-root]
+  - [infra/a-standalone]
   - [team1/child]
 requests:
   - name: root-age-decides
@@ -17,4 +17,4 @@ requests:
       rule: {index: 0}
       backend: {namespace: team1, name: child-r0, port: 8000}
       listener: {name: http}
-      chain: [infra/root, team1/child]
+      chain: [infra/z-root, team1/child]
