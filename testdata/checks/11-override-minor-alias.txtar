@@ -1,0 +1,16 @@
+Check 11: an override names a minor in a non-canonical form.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: An override for 2.05, an alias of 2.5.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+    overrides:
+      - minors: ["2.05"]
+        expect: {outcome: no-match}
+        reason: alias

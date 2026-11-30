@@ -1,0 +1,6 @@
+# The kgateway patch pinned for each minor. Default selection counts coverage on
+# these exact patches only; the runner's version files must agree with this file.
+minors:
+  "2.3": v2.3.11
+  "2.4": v2.4.8
+  "2.5": v2.5.2

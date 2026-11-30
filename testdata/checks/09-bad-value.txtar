@@ -1,0 +1,13 @@
+Check 9: a known settings key with a value outside its list.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A known setting with a bad value.
+kgateway: {min: "2.3"}
+settings: {KGW_WEIGHTED_ROUTE_PRECEDENCE: "yes"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}

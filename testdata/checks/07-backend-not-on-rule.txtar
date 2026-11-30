@@ -1,0 +1,16 @@
+Check 7: a backend that the expected rule does not reference.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: The backend belongs to another route.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: prefix
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: prefix}
+      rule: {index: 0}
+      backend: {namespace: infra, name: exact-r0, port: 8000}

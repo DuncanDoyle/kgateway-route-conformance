@@ -1,0 +1,19 @@
+Check 11: two overrides of one request name the same minor.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: Overlapping overrides.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+    overrides:
+      - minors: ["2.4", "2.5"]
+        expect: {outcome: no-match}
+        reason: first
+      - minors: ["2.5"]
+        expect: {outcome: no-match}
+        reason: second

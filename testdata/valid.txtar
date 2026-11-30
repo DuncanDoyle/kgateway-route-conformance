@@ -1,0 +1,352 @@
+A valid corpus: the design's example, a two-group createOrder case, a case with a
+2.5 override, a case with every evidence class, a weighted-profile case, a control
+that works per minor, and one case CI proved only on a patch that is not pinned.
+
+-- coverage.yaml --
+cases:
+  delegation-matcher-inheritance:
+    - {patch: v2.5.2, profile: default}
+  create-order:
+    - {patch: v2.5.2, profile: default}
+  per-minor:
+    - {patch: v2.4.8, profile: default}
+    - {patch: v2.5.2, profile: default}
+  evidence:
+    - {patch: v2.5.2, profile: default}
+  weighted:
+    - {patch: v2.5.2, profile: weighted}
+  unverified:
+    - {patch: v2.5.1, profile: default}
+-- cases/weighted/case.yaml --
+schemaVersion: v1alpha1
+name: weighted
+description: A case that runs on the weighted profile.
+kgateway: {min: "2.5"}
+settings: {KGW_WEIGHTED_ROUTE_PRECEDENCE: "true"}
+resources: [gateway.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /x}
+    expect: {outcome: no-match}
+-- cases/weighted/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/control-per-minor/case.yaml --
+schemaVersion: v1alpha1
+name: control-per-minor
+description: The request misses on 2.4 and matches on 2.5; its control matches on 2.4 only.
+kgateway: {min: "2.4", max: "2.5"}
+features: [no-fallthrough]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: probe
+    request: {port: 8080, host: example.com, path: /p}
+    expect: {outcome: no-match}
+    overrides:
+      - minors: ["2.5"]
+        expect:
+          outcome: match
+          route: {namespace: infra, name: p}
+          rule: {index: 0}
+        reason: Illustrative per-minor change.
+    control: live
+  - name: live
+    request: {port: 8080, host: example.com, path: /q}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: q}
+      rule: {index: 0}
+    overrides:
+      - minors: ["2.5"]
+        expect: {outcome: no-match}
+        reason: Illustrative per-minor change.
+    control: probe
+-- cases/control-per-minor/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/control-per-minor/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: p, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /p}}]
+      backendRefs: [{name: p-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: q, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /q}}]
+      backendRefs: [{name: q-r0, port: 8000}]
+-- cases/delegation-matcher-inheritance/case.yaml --
+schemaVersion: v1alpha1
+name: delegation-matcher-inheritance
+description: A child rule inherits the parent's path prefix and header match when inheritance is on.
+source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.2}
+kgateway: {min: "2.3"}
+features: [delegation, matcher-inheritance]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: inherited-header
+    request: {port: 8080, host: example.com, path: /anything/team1/foo, headers: {x-team: one}}
+    expect:
+      outcome: match
+      route: {namespace: team1, name: svc1}
+      rule: {index: 0}
+      backend: {namespace: team1, name: svc1-r0, port: 8000}
+      chain: [infra/root, team1/svc1]
+  - name: header-missing
+    request: {port: 8080, host: example.com, path: /anything/team1/foo}
+    expect: {outcome: no-match}
+-- cases/delegation-matcher-inheritance/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/delegation-matcher-inheritance/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: root, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /anything/team1}
+          headers: [{name: x-team, value: one}]
+      backendRefs:
+        - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: svc1, namespace: team1}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: svc1
+  namespace: team1
+  annotations: {delegation.kgateway.dev/inherit-parent-matcher: "true"}
+spec:
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /foo}}]
+      backendRefs: [{name: svc1-r0, port: 8000}]
+-- cases/create-order/case.yaml --
+schemaVersion: v1alpha1
+name: create-order
+description: Two equal routes; the older one wins although its name sorts later.
+kgateway: {min: "2.3"}
+features: [gateway-api-core]
+resources: [namespace.yaml, gateway.yaml, routes.yaml]
+createOrder:
+  - [infra/b-older]
+  - [infra/a-newer]
+requests:
+  - name: tie
+    request: {port: 8080, host: example.com, path: /x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-older}
+      rule: {index: 0}
+      backend: {namespace: apps, name: older-r0, port: 8000}
+      listener: {name: http}
+-- cases/create-order/namespace.yaml --
+apiVersion: v1
+kind: Namespace
+metadata: {name: infra}
+-- cases/create-order/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/create-order/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: b-older, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: older-r0, namespace: apps, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: a-newer, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: newer-r0, namespace: apps, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: from-infra, namespace: apps}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: infra}]
+  to: [{group: "", kind: Service}]
+-- cases/per-minor/case.yaml --
+schemaVersion: v1alpha1
+name: per-minor
+description: On 2.5 the route with the exact hostname wins before path length.
+kgateway: {min: "2.3", max: "2.5"}
+features: [hostname-specificity]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: host-vs-path
+    request: {port: 8080, host: a.example.com, path: /long/path}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: wildcard-long}
+      rule: {index: 0}
+    overrides:
+      - minors: ["2.5"]
+        expect:
+          outcome: match
+          route: {namespace: infra, name: exact-short}
+          rule: {name: short}
+        reason: Hostname specificity comes before path on 2.5.
+-- cases/per-minor/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/per-minor/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: wildcard-long, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: ["*.example.com"]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /long}}]
+      backendRefs: [{name: wildcard-long-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: exact-short, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [a.example.com]
+  rules:
+    - name: short
+      matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: exact-short-r0, port: 8000}]
+-- cases/evidence/case.yaml --
+schemaVersion: v1alpha1
+name: evidence
+description: A shared marker, a redirect and a weighted rule.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: infra, name: redir}
+    rule: {index: 0}
+    signature: {status: 301, headers: {location: "http://example.com/new"}}
+requests:
+  - name: shared
+    request: {port: 8080, host: example.com, path: /one}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: one}
+      rule: {index: 0}
+      backend: {namespace: infra, name: shared, port: 8000}
+      unprovable: {reason: Rules one and two both send to the shared marker.}
+  - name: redirect
+    request: {port: 8080, host: example.com, path: /old}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: redir}
+      rule: {index: 0}
+  - name: weighted
+    request: {port: 8080, host: example.com, path: /w}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: weighted}
+      rule: {index: 0}
+      backends:
+        - {namespace: infra, name: w-a, port: 8000}
+        - {namespace: infra, name: w-b, port: 8000}
+-- cases/evidence/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}
+-- cases/evidence/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: one, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /one}}]
+      backendRefs: [{name: shared, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: two, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /two}}]
+      backendRefs: [{name: shared, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: redir, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /old}}]
+      filters:
+        - type: RequestRedirect
+          requestRedirect: {path: {type: ReplaceFullPath, replaceFullPath: /new}, statusCode: 301}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: weighted, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /w}}]
+      backendRefs:
+        - {name: w-a, port: 8000, weight: 1}
+        - {name: w-b, port: 8000, weight: 1}
+-- cases/unverified/case.yaml --
+schemaVersion: v1alpha1
+name: unverified
+description: A valid case that CI has not proven yet.
+kgateway: {min: "2.5"}
+resources: [gateway.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /x}
+    expect: {outcome: no-match}
+-- cases/unverified/gateway.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP}

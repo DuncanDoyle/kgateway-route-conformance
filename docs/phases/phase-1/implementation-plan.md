@@ -1,8 +1,8 @@
 # Phase 1 — Implementation plan
 
-**Status:** Revised after the cross-model design review (`reviews/design-codex.md`). Waiting for the owner's approval with the design. No code before approval.
+**Status:** Approved by the owner on 2026-11-29, after the cross-model design review (`reviews/design-codex.md`) and the owner's answers (D-027).
 **Design:** `docs/phases/phase-1/design.md`
-**Base:** n/a until the first commit
+**Base:** `ca95d5b` (the setup commit on `main`)
 
 One reviewable change per step, in order; each step ends with its tests green. No sub-phases are planned: the phase is small enough for one phase review.
 

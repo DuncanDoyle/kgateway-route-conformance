@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/DuncanDoyle/kgateway-route-conformance/schema/v1alpha1/case.schema.json",
+  "title": "kgateway route conformance case, v1alpha1",
+  "description": "One case.yaml: Kubernetes resources, requests and the expected outcome per kgateway minor. Closed: unknown fields and enum values are not allowed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "name", "description", "kgateway", "resources", "requests"],
+  "properties": {
+    "schemaVersion": {
+      "description": "Case format version.",
+      "type": "string",
+      "const": "v1alpha1"
+    },
+    "name": {
+      "description": "Equal to the case directory name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+      "maxLength": 63
+    },
+    "description": {
+      "description": "One or two sentences: the behaviour the case shows.",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "Where the case was adapted from. Authored cases omit it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "path", "ref"],
+      "properties": {
+        "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "path": {"type": "string", "minLength": 1},
+        "ref": {"description": "A tag.", "type": "string", "minLength": 1}
+      }
+    },
+    "kgateway": {
+      "description": "kgateway minors the case applies to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min"],
+      "properties": {
+        "min": {"$ref": "#/$defs/minor"},
+        "max": {"$ref": "#/$defs/minor"}
+      }
+    },
+    "features": {
+      "description": "Tags for filtering.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "delegation",
+          "matcher-inheritance",
+          "route-weight",
+          "hostname-specificity",
+          "replacement",
+          "no-fallthrough",
+          "gateway-api-core",
+          "chain-evidence"
+        ]
+      }
+    },
+    "settings": {
+      "description": "Controller settings as KGW_* environment names and string values. Keys are checked against the loader's allow-list. A map, so open by design.",
+      "type": "object",
+      "propertyNames": {"pattern": "^KGW_[A-Z0-9_]+$"},
+      "additionalProperties": {"type": "string"}
+    },
+    "resources": {
+      "description": "Files in the case directory, applied in this order.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$", "not": {"const": "case.yaml"}}
+    },
+    "createOrder": {
+      "description": "Groups of HTTPRoutes, as namespace/name, created in this order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {"$ref": "#/$defs/namespacedName"}
+      }
+    },
+    "nonForwarding": {
+      "description": "Rules that do not forward to a backend, each with a response signature.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["route", "rule", "signature"],
+        "properties": {
+          "route": {"$ref": "#/$defs/objectRef"},
+          "rule": {"$ref": "#/$defs/ruleRef"},
+          "signature": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status"],
+            "properties": {
+              "status": {"type": "integer", "minimum": 100, "maximum": 599},
+              "headers": {
+                "description": "Response header values. A map, so open by design.",
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {"$ref": "#/$defs/headerName"},
+                "additionalProperties": {"type": "string"}
+              },
+              "bodyContains": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    "requests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request", "expect"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+          "request": {"$ref": "#/$defs/request"},
+          "expect": {"$ref": "#/$defs/expectation"},
+          "overrides": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["minors", "expect", "reason"],
+              "properties": {
+                "minors": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/minor"}},
+                "expect": {"$ref": "#/$defs/expectation"},
+                "reason": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "control": {
+            "description": "For a no-match request: a match request in the same case that proves the competing route is live.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "minor": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+    "dnsName": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", "maxLength": 253},
+    "namespacedName": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"},
+    "headerName": {"pattern": "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$"},
+    "objectRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "name"],
+      "properties": {
+        "namespace": {"$ref": "#/$defs/dnsName"},
+        "name": {"$ref": "#/$defs/dnsName"}
+      }
+    },
+    "ruleRef": {
+      "description": "Declared rule index in the route's spec, or the rule's name. Exactly one.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "name": {"type": "string", "minLength": 1}
+      }
+    },
+    "backendRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "name", "port"],
+      "properties": {
+        "namespace": {"$ref": "#/$defs/dnsName"},
+        "name": {"$ref": "#/$defs/dnsName"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "host", "path"],
+      "properties": {
+        "gateway": {"$ref": "#/$defs/objectRef"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "host": {"type": "string", "minLength": 1},
+        "method": {
+          "description": "HEAD is not allowed: its response has no body, so the marker cannot be read.",
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+        },
+        "path": {"description": "Raw path and query, as sent.", "type": "string", "pattern": "^/"},
+        "headers": {
+          "description": "Request header values. A map, so open by design.",
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/headerName"},
+          "additionalProperties": {"type": "string"}
+        },
+        "scheme": {"type": "string", "enum": ["http"]}
+      }
+    },
+    "expectation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {"type": "string", "enum": ["match", "no-match", "replaced", "no-listener"]},
+        "route": {"$ref": "#/$defs/objectRef"},
+        "rule": {"$ref": "#/$defs/ruleRef"},
+        "backend": {"$ref": "#/$defs/backendRef"},
+        "backends": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/$defs/backendRef"}},
+        "listener": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {"name": {"type": "string", "minLength": 1}}
+        },
+        "chain": {
+          "description": "Delegation chain from the root route to route, as namespace/name. A parent entry may name its delegating rule as namespace/name#<index>.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(#(0|[1-9][0-9]*))?$"}
+        },
+        "unprovable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason"],
+          "properties": {"reason": {"type": "string", "minLength": 1}}
+        },
+        "note": {"type": "string", "minLength": 1}
+      },
+      "dependentRequired": {"route": ["rule"], "rule": ["route"]},
+      "allOf": [
+        {"not": {"required": ["backend", "backends"]}},
+        {
+          "if": {"required": ["outcome"], "properties": {"outcome": {"const": "match"}}},
+          "then": {"required": ["route", "rule"]}
+        },
+        {
+          "if": {"required": ["outcome"], "properties": {"outcome": {"const": "replaced"}}},
+          "then": {"properties": {"backend": false, "backends": false, "listener": false, "chain": false}}
+        },
+        {
+          "if": {"required": ["outcome"], "properties": {"outcome": {"enum": ["no-match", "no-listener"]}}},
+          "then": {"properties": {"route": false, "rule": false, "backend": false, "backends": false, "listener": false, "chain": false}}
+        }
+      ]
+    }
+  }
+}

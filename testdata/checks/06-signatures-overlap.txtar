@@ -1,0 +1,45 @@
+Check 6: one signature's conditions are a subset of another's.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: Two redirects with overlapping signatures.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: infra, name: exact}
+    rule: {index: 1}
+    signature: {status: 301}
+  - route: {namespace: infra, name: exact}
+    rule: {index: 2}
+    signature: {status: 301, headers: {location: http://example.com/new2}}
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+-- cases/base/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: prefix, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      backendRefs: [{name: prefix-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: exact, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /b}}]
+      backendRefs: [{name: exact-r0, port: 8000}]
+    - matches: [{path: {type: Exact, value: /old}}]
+      filters:
+        - type: RequestRedirect
+          requestRedirect: {path: {type: ReplaceFullPath, replaceFullPath: /new}, statusCode: 301}
+    - matches: [{path: {type: Exact, value: /old2}}]
+      filters:
+        - type: RequestRedirect
+          requestRedirect: {path: {type: ReplaceFullPath, replaceFullPath: /new2}, statusCode: 301}

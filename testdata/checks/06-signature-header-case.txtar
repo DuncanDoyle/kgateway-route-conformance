@@ -1,0 +1,38 @@
+Signature header names that differ only by case.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: Two values for one signature header.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: infra, name: exact}
+    rule: {index: 1}
+    signature: {status: 301, headers: {Location: /one, location: /two}}
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+-- cases/base/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: prefix, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      backendRefs: [{name: prefix-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: exact, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  rules:
+    - matches: [{path: {type: Exact, value: /b}}]
+      backendRefs: [{name: exact-r0, port: 8000}]
+    - matches: [{path: {type: Exact, value: /old}}]
+      filters:
+        - type: RequestRedirect
+          requestRedirect: {path: {type: ReplaceFullPath, replaceFullPath: /new}, statusCode: 301}

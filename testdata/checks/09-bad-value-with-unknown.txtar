@@ -1,0 +1,13 @@
+Check 9: a bad value of a known key next to an unknown key is rejected, not skipped.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A bad value hidden behind an unknown key.
+kgateway: {min: "2.3"}
+settings: {KGW_WEIGHTED_ROUTE_PRECEDENCE: "yes", KGW_SOMETHING_NEW: "true"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}

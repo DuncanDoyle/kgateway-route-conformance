@@ -1,0 +1,3 @@
+# Verified coverage: per case, the kgateway patches and profiles on which every
+# request passed. CI rebuilds this file from the runner reports; do not edit it by hand.
+cases: {}

@@ -1,0 +1,18 @@
+Check 7: with chain-evidence, a parent entry that does not name its rule.
+Overlays chain.txtar.
+
+-- cases/chain/case.yaml --
+schemaVersion: v1alpha1
+name: chain
+description: A chain-evidence parent entry without a rule.
+kgateway: {min: "2.5"}
+features: [delegation, chain-evidence]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: via-a
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: apps, name: leaf}
+      rule: {index: 0}
+      chain: [infra/root, apps/leaf]
