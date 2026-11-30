@@ -38,7 +38,9 @@ type fakeEnv struct {
 	// mutate changes the n-th snapshot (from 1).
 	mutate func(n int, s *gate.Snapshot)
 	// respond overrides the response per path; nil uses the converged answers.
-	respond  func(path string, attempt int) Observation
+	respond func(path string, attempt int) Observation
+	// snapErr fails the n-th snapshot (from 1) when it returns an error.
+	snapErr  func(n int) error
 	attempts map[string]int
 	torndown bool
 }
@@ -49,6 +51,11 @@ func (f *fakeEnv) Baseline() gate.Baseline {
 
 func (f *fakeEnv) Snapshot(context.Context) (gate.Snapshot, error) {
 	f.snaps++
+	if f.snapErr != nil {
+		if err := f.snapErr(f.snaps); err != nil {
+			return gate.Snapshot{}, err
+		}
+	}
 	s := gate.Snapshot{
 		At:     f.clock.Now(),
 		Pods:   []gate.Pod{{UID: uid, Ready: true}},
@@ -462,3 +469,50 @@ func TestRunStopsWhenTeardownFails(t *testing.T) {
 type installerFunc func() Cluster
 
 func (f installerFunc) Install(context.Context, ClusterConfig) (Cluster, error) { return f(), nil }
+
+func TestRunSnapshotErrorsKeepTheStepTimeout(t *testing.T) {
+	// Every other snapshot fails while the proxy stays disconnected. The failures
+	// must not restart the connected step's timeout.
+	env := &fakeEnv{
+		mutate: func(_ int, s *gate.Snapshot) { s.Stats["control_plane.connected_state"] = 0 },
+		snapErr: func(n int) error {
+			if n%2 == 0 {
+				return errors.New("admin read timed out")
+			}
+			return nil
+		},
+	}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if reason := r.Requests[0].Reason; r.Totals.Failed != 6 || !strings.Contains(reason, "timed out") {
+		t.Errorf("totals %+v, reason %q", r.Totals, reason)
+	}
+	if env.snaps > 2*int(DefaultStepTimeout/DefaultPollInterval)+4 {
+		t.Errorf("%d snapshots: the timeout restarted", env.snaps)
+	}
+}
+
+func TestControlOnlyForNoMatch(t *testing.T) {
+	// An override made miss a match on this minor: its failed control does not apply.
+	c := corpustest.Case(t, "sample")
+	entries := []report.Entry{
+		{Request: "via-b", Result: report.Fail, Expected: &report.Expected{Outcome: "match", Route: "team-a/child"}},
+		{Request: "miss", Result: report.Pass, Expected: &report.Expected{Outcome: "match", Route: "infra/parent"}},
+	}
+	checkControls(c, entries)
+	if entries[1].Result != report.Pass {
+		t.Errorf("match failed by a control: %+v", entries[1])
+	}
+	entries[1].Expected = &report.Expected{Outcome: "no-match"}
+	checkControls(c, entries)
+	if entries[1].Result != report.Fail {
+		t.Errorf("no-match passed with a failed control: %+v", entries[1])
+	}
+	// A control that passed but names no route does not count either.
+	entries[0] = report.Entry{Request: "via-b", Result: report.Pass, Expected: &report.Expected{Outcome: "match"}}
+	entries[1] = report.Entry{Request: "miss", Result: report.Pass, Expected: &report.Expected{Outcome: "no-match"}}
+	checkControls(c, entries)
+	if entries[1].Result != report.Fail || !strings.Contains(entries[1].Reason, "does not identify a route") {
+		t.Errorf("control without a route: %+v", entries[1])
+	}
+}

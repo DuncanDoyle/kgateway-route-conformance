@@ -231,7 +231,8 @@ func checkControls(c *rc.Case, entries []report.Entry) {
 	}
 	for i, ent := range entries {
 		req := requestNamed(c, ent.Request)
-		if req == nil || req.Control == "" || ent.Result != report.Pass {
+		// An override can turn a no-match into a match, which needs no control.
+		if req == nil || req.Control == "" || ent.Result != report.Pass || ent.Expected == nil || ent.Expected.Outcome != string(rc.OutcomeNoMatch) {
 			continue
 		}
 		ctl, ok := byName[req.Control]
@@ -301,7 +302,11 @@ func (e *Engine) runGate(ctx context.Context, env CaseEnv, plan gate.Plan, base 
 		sctx, cancel := context.WithTimeout(ctx, max(left, e.PollInterval))
 		s, err := env.Snapshot(sctx)
 		cancel()
-		res := gate.Result{Step: gate.StepPod, Reason: fmt.Sprintf("snapshot: %v", err)}
+		// A failed snapshot keeps the current step and its start, so it cannot restart the timeout.
+		res := gate.Result{Step: step, Reason: fmt.Sprintf("snapshot: %v", err)}
+		if step == "" {
+			res.Step = gate.StepPod
+		}
 		if err == nil {
 			rebase(base, s)
 			res = gate.Check(plan, *base, prev, s)
