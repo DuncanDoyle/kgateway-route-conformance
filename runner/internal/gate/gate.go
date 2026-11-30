@@ -9,6 +9,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
@@ -73,7 +74,8 @@ type Baseline struct {
 	// Counters are the stats at the start of the case; nil means all zero.
 	Counters envoyadmin.Stats
 	// RouteVersions are the version_info values per route configuration, read
-	// before the case's last write; a missing name has no earlier value.
+	// before the case's HTTPRoutes were written (D-031). A missing name reads as
+	// empty, so any non-empty version differs from it.
 	RouteVersions map[string]string
 	// LastWrite is the time of the case's last write (creation or latest managedFields time).
 	LastWrite time.Time
@@ -232,8 +234,14 @@ func checkConnected(b Baseline, s Snapshot) string {
 	return ""
 }
 
+// checkConfig needs every sent-to port to have an active listener with its route
+// configurations present, and at least one of those configurations to be fresh:
+// updated at or after the last write's second, with a version that differs from
+// the baseline (D-030 item 4).
 func checkConfig(p Plan, b Baseline, s Snapshot) string {
 	since := b.LastWrite.Truncate(time.Second)
+	var stale []string
+	fresh := false
 	for _, port := range p.Ports {
 		l, ok := dynamicListener(s.ConfigDump, port)
 		if !ok {
@@ -251,13 +259,17 @@ func checkConfig(p Plan, b Baseline, s Snapshot) string {
 			case !ok:
 				return fmt.Sprintf("route configuration %s is missing", name)
 			case r.LastUpdated.Before(since):
-				return fmt.Sprintf("route configuration %s last updated %s, before the last write %s",
-					name, r.LastUpdated.Format(time.RFC3339Nano), since.Format(time.RFC3339))
-			}
-			if old, ok := b.RouteVersions[name]; ok && old == r.VersionInfo {
-				return fmt.Sprintf("route configuration %s still has version %s", name, old)
+				stale = append(stale, fmt.Sprintf("%s last updated %s, before the last write %s",
+					name, r.LastUpdated.Format(time.RFC3339Nano), since.Format(time.RFC3339)))
+			case r.VersionInfo == "" || r.VersionInfo == b.RouteVersions[name]:
+				stale = append(stale, fmt.Sprintf("%s still has version %q", name, r.VersionInfo))
+			default:
+				fresh = true
 			}
 		}
+	}
+	if !fresh && len(p.Ports) > 0 {
+		return "no route configuration is newer than the last write: " + strings.Join(stale, "; ")
 	}
 	return ""
 }

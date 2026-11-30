@@ -299,3 +299,48 @@ func deepCopy(t *testing.T, o map[string]any) map[string]any {
 	}
 	return c
 }
+
+// withSecondPort adds an active listener on 8081 whose route configuration
+// predates the last write and keeps its baseline version.
+func withSecondPort(s *Snapshot, b *Baseline) {
+	s.ConfigDump.Listeners = append(slices.Clone(s.ConfigDump.Listeners), envoyadmin.Listener{
+		Name: "listener~8081", Port: 8081, Active: true, VersionInfo: "1", RouteConfigNames: []string{"listener~8081"}})
+	s.ConfigDump.RouteConfigs = append(slices.Clone(s.ConfigDump.RouteConfigs), envoyadmin.RouteConfig{
+		Name: "listener~8081", VersionInfo: "11", LastUpdated: lastWrite.Add(-time.Minute)})
+	b.RouteVersions["listener~8081"] = "11"
+}
+
+func TestConfigOneFreshPortIsEnough(t *testing.T) {
+	// An edit confined to port 8080 passes although 8081 did not change (D-030 item 4).
+	s := recorded(t)
+	b := baseline(s)
+	withSecondPort(&s, &b)
+	p := plan()
+	p.Ports = []int{8080, 8081}
+	if got := Check(p, b, previous(s), s); !got.Pass {
+		t.Fatalf("gate failed at %s: %s", got.Step, got.Reason)
+	}
+	// With 8080 unchanged too, no configuration is fresh.
+	b.RouteVersions["listener~8080"] = "3808520053754832587"
+	if got := Check(p, b, previous(s), s); got.Pass || got.Step != StepConfig {
+		t.Errorf("pass=%v step=%s (%s)", got.Pass, got.Step, got.Reason)
+	}
+	// A sent-to port without its route configuration blocks, however fresh the other is.
+	s = recorded(t)
+	b = baseline(s)
+	withSecondPort(&s, &b)
+	s.ConfigDump.RouteConfigs = s.ConfigDump.RouteConfigs[:len(s.ConfigDump.RouteConfigs)-1]
+	if got := Check(p, b, previous(s), s); got.Pass || !strings.Contains(got.Reason, "listener~8081 is missing") {
+		t.Errorf("pass=%v step=%s (%s)", got.Pass, got.Step, got.Reason)
+	}
+}
+
+func TestConfigEmptyBaselineVersion(t *testing.T) {
+	// D-031: no route configuration before the routes, so any version is new.
+	s := recorded(t)
+	b := baseline(s)
+	b.RouteVersions = map[string]string{}
+	if got := Check(plan(), b, previous(s), s); !got.Pass {
+		t.Errorf("gate failed at %s: %s", got.Step, got.Reason)
+	}
+}
