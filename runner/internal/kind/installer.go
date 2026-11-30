@@ -120,8 +120,12 @@ func (cl *Cluster) create(ctx context.Context) error {
 	cl.in.logf("creating kind cluster %s (%s)", cl.name, cl.pins.Kind.NodeImage)
 	out, err := cl.command(ctx, "kind", "create", "cluster", "--name", cl.name, "--image", cl.pins.Kind.NodeImage,
 		"--kubeconfig", cl.kubeconfig, "--wait", "3m")
-	// A cluster that already existed belongs to someone else; anything else this run started, so it deletes it.
-	cl.owned = !strings.Contains(out, alreadyExists)
+	// A cluster that already existed belongs to someone else. After a cancelled create
+	// ownership is unknown, so the cluster is kept and named rather than deleted.
+	cl.owned = !strings.Contains(out, alreadyExists) && ctx.Err() == nil
+	if ctx.Err() != nil {
+		cl.in.logf("create of kind cluster %s was cancelled; not deleting it, check `kind get clusters`", cl.name)
+	}
 	if err != nil {
 		return err
 	}

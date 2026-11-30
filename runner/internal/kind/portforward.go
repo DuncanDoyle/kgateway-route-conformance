@@ -59,12 +59,18 @@ func (f forwarder) dial(ctx context.Context, namespace, pod string) (httpstream.
 	var conns []net.Conn
 	ut := &http.Transport{TLSClientConfig: tlsCfg, DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
 		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		if err == nil {
-			mu.Lock()
-			conns = append(conns, c)
-			mu.Unlock()
+		if err != nil {
+			return nil, err
 		}
-		return c, err
+		mu.Lock()
+		conns = append(conns, c)
+		mu.Unlock()
+		// A cancel that ran before the append found no conn to close.
+		if ctx.Err() != nil {
+			c.Close()
+			return nil, ctx.Err()
+		}
+		return c, nil
 	}}
 	rt, err := apispdy.NewRoundTripperWithConfig(apispdy.RoundTripperConfig{UpgradeTransport: ut, PingPeriod: 5 * time.Second})
 	if err != nil {
