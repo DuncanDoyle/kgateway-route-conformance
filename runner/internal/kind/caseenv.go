@@ -301,7 +301,7 @@ func echoPod(ns, image string, markers []rc.Marker) *corev1.Pod {
 				{Name: "SERVICE_NAME", Value: m.Name},
 				{Name: "NAMESPACE", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
 			},
-			Ports: []corev1.ContainerPort{{Name: "http", ContainerPort: int32(m.TargetPort)}},
+			Ports: []corev1.ContainerPort{{ContainerPort: int32(m.TargetPort)}},
 			ReadinessProbe: &corev1.Probe{
 				ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt(m.TargetPort)}},
 				PeriodSeconds: 1,
