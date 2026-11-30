@@ -1,0 +1,33 @@
+{
+ "apiVersion": "gateway.networking.k8s.io/v1",
+ "kind": "Gateway",
+ "metadata": {
+  "creationTimestamp": "2026-11-30T14:32:40Z",
+  "generation": 1,
+  "name": "gw",
+  "namespace": "infra",
+  "uid": "6a1d6f7e-58b4-4a43-9d39-0b0f7c0e4b21"
+ },
+ "spec": {
+  "gatewayClassName": "kgateway",
+  "listeners": [{"name": "http", "port": 8080, "protocol": "HTTP", "allowedRoutes": {"namespaces": {"from": "All"}}}]
+ },
+ "status": {
+  "addresses": [{"type": "IPAddress", "value": "10.96.12.201"}],
+  "conditions": [
+   {"lastTransitionTime": "2026-11-30T14:32:41Z", "message": "", "observedGeneration": 1, "reason": "Accepted", "status": "True", "type": "Accepted"},
+   {"lastTransitionTime": "2026-11-30T14:32:41Z", "message": "", "observedGeneration": 1, "reason": "Programmed", "status": "True", "type": "Programmed"}
+  ],
+  "listeners": [
+   {
+    "attachedRoutes": 1,
+    "conditions": [
+     {"lastTransitionTime": "2026-11-30T14:32:41Z", "message": "", "observedGeneration": 1, "reason": "Accepted", "status": "True", "type": "Accepted"},
+     {"lastTransitionTime": "2026-11-30T14:32:41Z", "message": "", "observedGeneration": 1, "reason": "Programmed", "status": "True", "type": "Programmed"}
+    ],
+    "name": "http",
+    "supportedKinds": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute"}]
+   }
+  ]
+ }
+}
