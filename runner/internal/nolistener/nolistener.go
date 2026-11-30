@@ -57,8 +57,8 @@ func Decide(e Evidence) Decision {
 	if !strings.Contains(e.ErrorStream, fmt.Sprintf(":%d: %s", e.Port, Refusal)) {
 		return setupFailed("error stream does not report a refusal of port %d: %s", e.Port, e.ErrorStream)
 	}
-	if e.PodBefore.UID == "" || e.PodBefore.UID != e.PodAfter.UID || e.PodBefore.Restarts != e.PodAfter.Restarts || !e.PodAfter.Ready {
-		return setupFailed("serving Pod changed or is not ready during the probe")
+	if e.PodBefore.UID == "" || e.PodBefore.UID != e.PodAfter.UID || e.PodBefore.Restarts != e.PodAfter.Restarts || !e.PodAfter.Ready || e.PodAfter.Deleting {
+		return setupFailed("serving Pod changed, is not ready or is being deleted during the probe")
 	}
 	if l, ok := e.ConfigDump.ActiveListenerOn(e.Port); ok {
 		return setupFailed("listener %s is active on port %d", l.Name, e.Port)

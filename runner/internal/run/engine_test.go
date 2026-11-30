@@ -49,10 +49,12 @@ func (f *fakeEnv) Baseline() gate.Baseline {
 func (f *fakeEnv) Snapshot(context.Context) (gate.Snapshot, error) {
 	f.snaps++
 	s := gate.Snapshot{
-		At:   f.clock.Now(),
-		Pods: []gate.Pod{{UID: uid, Ready: true}},
+		At:     f.clock.Now(),
+		Pods:   []gate.Pod{{UID: uid, Ready: true}},
+		Routes: sampleRoutes(),
 		Gateway: map[string]any{
 			"metadata": map[string]any{"name": "gw", "namespace": "infra", "generation": float64(1)},
+			"spec":     map[string]any{"listeners": []any{map[string]any{"name": "http", "port": float64(8080)}}},
 			"status": map[string]any{"conditions": []any{
 				map[string]any{"type": "Programmed", "status": "True", "observedGeneration": float64(1)},
 			}},
@@ -73,6 +75,28 @@ func (f *fakeEnv) Snapshot(context.Context) (gate.Snapshot, error) {
 		f.mutate(f.snaps, &s)
 	}
 	return s, nil
+}
+
+// sampleRoutes are the sample case's routes, Accepted by kgateway at generation 1.
+func sampleRoutes() []map[string]any {
+	accepted := func(kind, ns, name string) any {
+		return map[string]any{"controllerName": gate.DefaultController,
+			"parentRef":  map[string]any{"group": "gateway.networking.k8s.io", "kind": kind, "namespace": ns, "name": name},
+			"conditions": []any{map[string]any{"type": "Accepted", "status": "True", "observedGeneration": float64(1)}}}
+	}
+	route := func(ns, name string, spec map[string]any, parent any) map[string]any {
+		return map[string]any{"metadata": map[string]any{"namespace": ns, "name": name, "generation": float64(1)},
+			"spec": spec, "status": map[string]any{"parents": []any{parent}}}
+	}
+	gw := []any{map[string]any{"name": "gw"}}
+	delegate := map[string]any{"backendRefs": []any{map[string]any{"kind": "HTTPRoute", "name": "child", "namespace": "team-a"}}}
+	return []map[string]any{
+		route("infra", "parent", map[string]any{"parentRefs": gw, "rules": []any{delegate, delegate}}, accepted("Gateway", "infra", "gw")),
+		route("team-a", "child", map[string]any{"parentRefs": []any{map[string]any{"kind": "HTTPRoute", "name": "parent", "namespace": "infra"}}},
+			accepted("HTTPRoute", "infra", "parent")),
+		route("infra", "shared-one", map[string]any{"parentRefs": gw}, accepted("Gateway", "infra", "gw")),
+		route("infra", "shared-two", map[string]any{"parentRefs": gw}, accepted("Gateway", "infra", "gw")),
+	}
 }
 
 func echo(service, namespace string, via ...string) Observation {
@@ -267,6 +291,23 @@ func TestRunInvalidatedTooOften(t *testing.T) {
 	r, _ := e.Run(context.Background())
 	if r.Totals.Unstable != 6 || !strings.Contains(r.Requests[0].Reason, "invalidated 3 times") {
 		t.Errorf("totals %+v, reason %q", r.Totals, r.Requests[0].Reason)
+	}
+}
+
+func TestRunListenerInconsistent(t *testing.T) {
+	// The parent is not Accepted, so the child does not reach listener http through it.
+	env := &fakeEnv{mutate: func(_ int, s *gate.Snapshot) {
+		ps := s.Routes[0]["status"].(map[string]any)["parents"].([]any)[0].(map[string]any)
+		ps["conditions"].([]any)[0].(map[string]any)["status"] = "False"
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	got := results(r)["via-a"]
+	if got.Result != report.Fail || !strings.Contains(got.Reason, "listener: HTTPRoute team-a/child is not Accepted") {
+		t.Errorf("via-a: %+v", got)
+	}
+	if got := results(r)["via-b"]; got.Result != report.Pass {
+		t.Errorf("via-b without a listener expectation: %+v", got)
 	}
 }
 

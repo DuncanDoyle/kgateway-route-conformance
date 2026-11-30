@@ -317,6 +317,11 @@ func (e *Engine) probeRequests(ctx context.Context, env CaseEnv, c *rc.Case, pla
 		if err != nil || fp.Changed(gate.FingerprintOf(plan, s)) {
 			return nil, true
 		}
+		if passed(ent.Result) && exp.Listener != "" && exp.Route != nil {
+			if reason := gate.ListenerConsistent(s, *exp.Route, exp.Listener, req.Port, plan.Controller); reason != "" {
+				ent.Result, ent.Reason = report.Fail, "listener: "+reason
+			}
+		}
 		out = append(out, ent)
 	}
 	return out, false
@@ -373,6 +378,8 @@ func (e *Engine) probe(ctx context.Context, env CaseEnv, c *rc.Case, req *rc.Req
 	}
 	return ent
 }
+
+func passed(r report.Result) bool { return r == report.Pass || r == report.UnprovableDeclared }
 
 // sameResult compares the class and the marker or signature of two results.
 func sameResult(a, b classify.Result) bool {

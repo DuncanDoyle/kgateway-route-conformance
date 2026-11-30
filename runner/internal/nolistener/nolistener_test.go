@@ -56,6 +56,7 @@ func TestDecide(t *testing.T) {
 		{"pod restarted", func(e *Evidence) { e.PodAfter.Restarts = 1 }, false},
 		{"pod replaced", func(e *Evidence) { e.PodAfter.UID = "other" }, false},
 		{"pod not ready", func(e *Evidence) { e.PodAfter.Ready = false }, false},
+		{"pod being deleted", func(e *Evidence) { e.PodAfter.Deleting = true }, false},
 		{"control failed", func(e *Evidence) { e.ControlErr = errors.New("connection reset") }, false},
 	}
 	for _, tt := range tests {
