@@ -181,3 +181,9 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 9. The schema stays closed except for three maps with name patterns: `settings`, request headers and signature headers.
 **Alternatives:** Keep chains as route names only: a case with two parent rules to one child cannot be proven. Reject unknown `KGW_*` keys: an additive setting would break older loaders.
 **Consequences:** Design §4.2, §4.5, §4.6, §6.5 and §11.3 follow these rules.
+
+## D-029 — Unknown schema version skips the whole case (2026-11-30, phase 1; amends D-028)
+**Context:** Re-review of step 1.1 (`reviews/1.1-codex-r2.md` #5). D-028 item 7 skips a case only when every error is at or under an unknown field or value.
+**Decision:** A `schemaVersion` the loader does not know skips the case as "needs a newer loader", whatever other errors it has. A newer schema version may change any rule, so the current schema cannot judge the rest of the case. (parent's call; the owner can override)
+**Alternatives:** Validate the rest against the current schema: it would reject valid newer cases.
+**Consequences:** Typos in `schemaVersion` read as "newer"; `TestLoadEmbedded` (zero skips) catches them in this repo.

@@ -199,7 +199,7 @@ The loader rejects a case when:
 
 - For each request and minor there is exactly one effective expectation: the override that names the minor, else `expect`. The loader exposes only that one.
 - The schema sets `additionalProperties: false` everywhere and closed enums, except three maps with name patterns: `settings`, request headers and signature headers. Minors have one canonical form, without leading zeros. Within `v1alpha1`, new fields and values are additive and arrive with a new repo minor tag.
-- A case is skipped only when every schema error is at or under an unknown field or value. Any other error rejects it (D-028).
+- A case is skipped only when every schema error is at or under an unknown field or value. Any other error rejects it (D-028). An unknown `schemaVersion` skips the whole case (D-029).
 - A loader that meets a field or enum value it does not know (for example `scheme: https` before Phase 2) does not drop it and does not fail the whole load. It skips that case and reports "needs a newer loader" with the field. A consumer never runs a case it read only in part.
 - Loader test data holds negative fixtures for every check in §4.5 and compatibility fixtures: a case with an unknown field, and one with an unknown enum value, each reported as skipped.
 
