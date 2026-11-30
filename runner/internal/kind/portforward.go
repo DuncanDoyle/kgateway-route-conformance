@@ -6,14 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/httpstream"
+	apispdy "k8s.io/apimachinery/pkg/util/httpstream/spdy"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
@@ -44,48 +47,47 @@ type forwarder struct {
 	core rest.Interface
 }
 
-// dial opens one port-forward connection to pod, WebSocket first and SPDY as
-// fallback, as kubectl does. The dialers take no context, so the upgrade runs
-// in the background and a cancelled ctx abandons it.
+// dial opens one SPDY port-forward connection to pod. The upgrade dials through
+// a transport that records its TCP connections, so a cancelled ctx closes them
+// and stops the upgrade wherever it is.
 func (f forwarder) dial(ctx context.Context, namespace, pod string) (httpstream.Connection, error) {
-	type result struct {
-		conn httpstream.Connection
-		err  error
-	}
-	ch := make(chan result, 1)
-	go func() {
-		conn, err := f.upgrade(namespace, pod)
-		ch <- result{conn, err}
-	}()
-	select {
-	case r := <-ch:
-		return r.conn, r.err
-	case <-ctx.Done():
-		go func() {
-			if r := <-ch; r.conn != nil {
-				r.conn.Close()
-			}
-		}()
-		return nil, fmt.Errorf("port-forward upgrade: %w", ctx.Err())
-	}
-}
-
-func (f forwarder) upgrade(namespace, pod string) (httpstream.Connection, error) {
-	u := f.core.Post().Resource("pods").Namespace(namespace).Name(pod).SubResource("portforward").URL()
-	tr, up, err := spdy.RoundTripperFor(f.cfg)
+	tlsCfg, err := rest.TLSConfigFor(f.cfg)
 	if err != nil {
 		return nil, err
 	}
-	spdyDialer := spdy.NewDialer(up, &http.Client{Transport: tr}, http.MethodPost, u)
-	wsDialer, err := portforward.NewSPDYOverWebsocketDialer(u, f.cfg)
+	var mu sync.Mutex
+	var conns []net.Conn
+	ut := &http.Transport{TLSClientConfig: tlsCfg, DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err == nil {
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+		}
+		return c, err
+	}}
+	rt, err := apispdy.NewRoundTripperWithConfig(apispdy.RoundTripperConfig{UpgradeTransport: ut, PingPeriod: 5 * time.Second})
 	if err != nil {
 		return nil, err
 	}
-	d := portforward.NewFallbackDialer(wsDialer, spdyDialer, func(err error) bool {
-		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
+	wrapper, err := rest.HTTPWrappersForConfig(f.cfg, rt)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			c.Close()
+		}
 	})
-	conn, proto, err := d.Dial(portforward.PortForwardProtocolV1Name)
+	defer stop()
+	u := f.core.Post().Resource("pods").Namespace(namespace).Name(pod).SubResource("portforward").URL()
+	conn, proto, err := spdy.NewDialer(rt, &http.Client{Transport: wrapper}, http.MethodPost, u).Dial(portforward.PortForwardProtocolV1Name)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("port-forward upgrade: %w (%v)", ctx.Err(), err)
+		}
 		return nil, err
 	}
 	if proto != portforward.PortForwardProtocolV1Name {
