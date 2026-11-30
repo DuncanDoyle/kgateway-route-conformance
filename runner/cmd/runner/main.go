@@ -27,6 +27,11 @@ import (
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
 
+// newInstaller makes the cluster installer; tests replace it so they never start kind.
+var newInstaller = func(workDir, name string, log io.Writer, keep bool) run.Installer {
+	return &kind.Installer{WorkDir: workDir, Name: name, Log: log, KeepCluster: keep}
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	code := realMain(ctx, os.Args[1:], os.Stdout, os.Stderr)
@@ -66,7 +71,7 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	profile := fl.String("profile", rc.DefaultProfile, "profile to run")
 	cases := fl.String("case", "", "comma-separated case names; empty runs all")
 	out := fl.String("out", "", "report file; empty writes to stdout")
-	diag := fl.String("diagnostics", "", "directory for the diagnostics of failed cases")
+	diag := fl.String("diagnostics", "diagnostics", "directory for the diagnostics of failed cases; empty saves none")
 	crds := fl.String("chart-crds", "", "override the kgateway-crds chart as ref@version")
 	kgw := fl.String("chart-kgateway", "", "override the kgateway chart as ref@version")
 	work := fl.String("workdir", "", "directory for the cluster kubeconfig and chart values; empty makes a temporary one")
@@ -96,7 +101,7 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	}
 	e := &run.Engine{
 		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
-		Installer:      &kind.Installer{WorkDir: *work, Name: *name, Log: stderr, KeepCluster: *keep},
+		Installer:      newInstaller(*work, *name, stderr, *keep),
 		DiagnosticsDir: *diag,
 		Header:         report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
 	}

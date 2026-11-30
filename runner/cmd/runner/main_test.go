@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
 
@@ -38,12 +41,31 @@ func TestRunUsage(t *testing.T) {
 	}
 }
 
-func TestRunEmptyCorpus(t *testing.T) {
-	// The embedded corpus may have no cases yet; the run still writes a report.
+// failingInstaller stands in for kind: it never creates a cluster.
+type failingInstaller struct{ calls *int }
+
+func (f failingInstaller) Install(context.Context, run.ClusterConfig) (run.Cluster, error) {
+	*f.calls++
+	return nil, errors.New("no clusters in unit tests")
+}
+
+func TestRunWritesReport(t *testing.T) {
+	// Whether or not the embedded corpus has cases, the run writes a report and
+	// never reaches kind: any case to run fails at the fake install.
+	calls := 0
+	old := newInstaller
+	newInstaller = func(string, string, io.Writer, bool) run.Installer { return failingInstaller{&calls} }
+	defer func() { newInstaller = old }()
 	var out, errOut bytes.Buffer
-	code := realMain(context.Background(), []string{"run", "-minor", "2.5"}, &out, &errOut)
+	code := realMain(context.Background(), []string{"run", "-minor", "2.5", "-diagnostics", ""}, &out, &errOut)
 	if !strings.Contains(out.String(), "totals:") {
-		t.Errorf("exit %d, no report: %s %s", code, out.String(), errOut.String())
+		t.Fatalf("exit %d, no report: %s %s", code, out.String(), errOut.String())
+	}
+	if calls > 0 && (code != 1 || !strings.Contains(out.String(), "no clusters in unit tests")) {
+		t.Errorf("install called, exit %d: %s", code, out.String())
+	}
+	if calls == 0 && code != 0 {
+		t.Errorf("nothing to run, exit %d: %s", code, errOut.String())
 	}
 }
 
