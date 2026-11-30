@@ -1,0 +1,13 @@
+schemaVersion: v1alpha1
+name: known-wrong
+description: Runner test case whose expectation is deliberately wrong; the runner must fail it.
+kgateway: {min: "2.5"}
+resources: [resources.yaml]
+requests:
+  - name: wrong-rule
+    request: {port: 8080, host: example.com, path: /x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: r}
+      rule: {index: 1}
+      backend: {namespace: infra, name: echo-y, port: 8080}

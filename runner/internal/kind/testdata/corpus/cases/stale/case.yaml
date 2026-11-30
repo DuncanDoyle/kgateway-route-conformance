@@ -1,0 +1,13 @@
+schemaVersion: v1alpha1
+name: stale
+description: Runner test case for the stale-RDS test; the test cuts the proxy's xDS connection and then edits the route.
+kgateway: {min: "2.5"}
+resources: [resources.yaml]
+requests:
+  - name: s
+    request: {port: 8080, host: example.com, path: /s}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: r}
+      rule: {index: 0}
+      backend: {namespace: infra, name: echo-s, port: 8080}
