@@ -4,5 +4,6 @@ metadata: {name: gw, namespace: infra}
 spec:
   gatewayClassName: kgateway
   listeners:
-    - {name: exact, port: 8080, protocol: HTTP, hostname: a.example.com}
+    # The wildcard listener comes first, so first-match listener selection gives the wrong answer.
     - {name: wild, port: 8080, protocol: HTTP, hostname: "*.example.com"}
+    - {name: exact, port: 8080, protocol: HTTP, hostname: a.example.com}
