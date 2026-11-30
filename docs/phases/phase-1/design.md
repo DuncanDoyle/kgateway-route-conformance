@@ -338,7 +338,7 @@ The runner opens a port-forward to the serving Pod per listener port, sends the 
 
 A `no-listener` outcome needs all three:
 1. The port-forward stream to the target port was created, and its **error stream** reports `connect: connection refused` for that port. (In client-go the local socket is accepted before the remote connection is tried, so a local close alone proves nothing; `tools/portforward/portforward.go` at v0.37.0.)
-2. The same Pod (same UID, ready, no restart) has no active listener bound to that port in `/config_dump`.
+2. The same Pod (same UID, ready, not being deleted, no restart) has no active listener bound to that port in `/config_dump`.
 3. A request to a listening port of the same Pod, in the same run, succeeds.
 
 Any error-stream message closes the whole port-forward connection (client-go `PortForwarder`; observed with WebSocket and SPDY on kubectl 1.37). The runner opens a separate connection for each `no-listener` probe and sends the control request on another (D-030). A failure to create the stream, an upgrade failure, a timeout, another error-stream message (`network namespace for sandbox … is closed`, `failed to find sandbox`), or a refusal without step 2 is **`setup-failed`**, never `no-listener`. Plan step 1.2 tests both paths on kind: a real `no-listener` case passes, and a tunnel failure (target Pod deleted during the run) is reported `setup-failed`.
@@ -491,7 +491,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | Loader | Every case validates; a negative fixture per check in §4.5; compatibility fixtures (§4.6); synthetic timestamps; one effective expectation per minor; default selection returns verified cases only |
 | Admission | Every case in range passes server-side dry run on each pinned minor's CRDs |
 | Runner, no cluster | Response classification, including overlap and `ambiguous`; gate logic over recorded admin output, including a rejected RDS update and a changed `version_info` |
-| Runner, kind | Every seed case on v2.5.2. Negative tests: a known-wrong fixture fails; a stale-RDS fixture (a NetworkPolicy blocks the proxy's egress to the controller's xDS port 9977, the controller is restarted so the proxy cannot reconnect, then a route is edited so status moves on but RDS does not) must not pass the gate, which catches it through `update_failure` (D-030); a tunnel failure is `setup-failed`, not `no-listener` |
+| Runner, kind | Every seed case on v2.5.2. Negative tests: a known-wrong fixture fails; a stale-RDS fixture (a NetworkPolicy blocks the proxy's egress to the controller's xDS port 9977, the controller is restarted so the proxy cannot reconnect, then a route is edited so status moves on but RDS does not) must not pass the gate, which catches it through `connected_state` or `update_failure` (D-030; on kind it failed at `connected_state` 0); a tunnel failure (proxy Pod deleted during a probe) is never `no-listener`: the probe is `setup-failed`, and the engine discards it and runs the gate again (§9.4) |
 | Release | `GOWORK=off` import and install checks (§11.4) |
 
 ## 14. Open questions for the owner
