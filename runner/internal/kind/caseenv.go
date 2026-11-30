@@ -149,6 +149,11 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 		routeOrder = c.CreateOrder
 	}
 	for gi, g := range routeOrder {
+		if gi == len(routeOrder)-1 {
+			if err := env.recordRouteVersions(ctx); err != nil {
+				return env, err
+			}
+		}
 		if ordered {
 			if err := sleepToNextSecond(ctx); err != nil {
 				return env, err
@@ -231,8 +236,8 @@ func writeTime(u *unstructured.Unstructured) time.Time {
 }
 
 // recordBaseline waits for one ready proxy Pod whose admin API answers, then
-// reads its counters and the version of every route configuration it has. A
-// sent-to port without a route configuration yet has no entry (D-031).
+// reads its counters before any HTTPRoute is written (D-031). The route
+// versions read here are replaced just before the last write group.
 func (env *caseEnv) recordBaseline(ctx context.Context) error {
 	return poll(ctx, time.Second, proxyTimeout, "proxy Pod serving before the routes", func(ctx context.Context) (bool, error) {
 		pods, err := env.proxyPods(ctx)
@@ -254,6 +259,52 @@ func (env *caseEnv) recordBaseline(ctx context.Context) error {
 		for _, r := range dump.RouteConfigs {
 			env.base.RouteVersions[r.Name] = r.VersionInfo
 		}
+		return true, nil
+	})
+}
+
+// versionRead is the route configuration versions of one config dump read.
+type versionRead struct {
+	at       time.Time
+	versions map[string]string
+}
+
+// settled reports whether two reads show the same versions at least one second apart.
+func settled(prev *versionRead, cur versionRead) bool {
+	return prev != nil && cur.at.Sub(prev.at) >= time.Second && maps.Equal(prev.versions, cur.versions)
+}
+
+// recordRouteVersions sets the baseline route versions just before the last
+// write group (D-031). It waits until the earlier groups' config has settled,
+// so only the last group can produce a version that differs.
+func (env *caseEnv) recordRouteVersions(ctx context.Context) error {
+	var prev *versionRead
+	return poll(ctx, 500*time.Millisecond, proxyTimeout, "route versions settled before the last write group", func(ctx context.Context) (bool, error) {
+		pod, err := env.servingPod(ctx)
+		if err != nil {
+			return false, err
+		}
+		rctx, cancel := context.WithTimeout(ctx, adminTimeout)
+		defer cancel()
+		dump, err := env.configDump(rctx, pod)
+		if err != nil {
+			return false, err
+		}
+		cur := versionRead{at: time.Now(), versions: map[string]string{}}
+		for _, r := range dump.RouteConfigs {
+			cur.versions[r.Name] = r.VersionInfo
+		}
+		if !settled(prev, cur) {
+			if prev == nil || !maps.Equal(prev.versions, cur.versions) {
+				prev = &cur
+			}
+			return false, nil
+		}
+		env.base.RouteVersions = cur.versions
+		if env.cl.baselines == nil {
+			env.cl.baselines = map[string]map[string]string{}
+		}
+		env.cl.baselines[env.c.Name] = cur.versions
 		return true, nil
 	})
 }
