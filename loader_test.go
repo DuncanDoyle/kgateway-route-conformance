@@ -125,6 +125,41 @@ func TestSchemaRejectsHEADCase(t *testing.T) {
 	}
 }
 
+// TestUnknownSchemaVersionSkipsWholeCase checks D-029: a newer schemaVersion skips
+// the case even with an independent error elsewhere.
+func TestUnknownSchemaVersionSkipsWholeCase(t *testing.T) {
+	fsys := fixtureFS(t, "base.txtar")
+	f := "cases/base/case.yaml"
+	data := strings.Replace(string(fsys[f].Data), "schemaVersion: v1alpha1", "schemaVersion: v1alpha2", 1)
+	data = strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}", "{port: 0, host: example.com, path: /zzz}", 1)
+	fsys[f].Data = []byte(data)
+	c, err := LoadFS(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Skip{{Case: "base", Fields: []string{`schemaVersion: "v1alpha2"`}}}
+	if !reflect.DeepEqual(c.Skipped(), want) {
+		t.Fatalf("skipped = %+v", c.Skipped())
+	}
+}
+
+// TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without
+// a forbidden value reads as unknown, not forbidden.
+func TestEmptyEnumValueIsUnknown(t *testing.T) {
+	fsys := fixtureFS(t, "base.txtar")
+	f := "cases/base/case.yaml"
+	fsys[f].Data = []byte(strings.Replace(string(fsys[f].Data),
+		"{port: 8080, host: example.com, path: /zzz}", `{port: 8080, host: example.com, path: /zzz, scheme: ""}`, 1))
+	c, err := LoadFS(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Skip{{Case: "base", Fields: []string{`requests[1].request.scheme: ""`}}}
+	if !reflect.DeepEqual(c.Skipped(), want) {
+		t.Fatalf("skipped = %+v", c.Skipped())
+	}
+}
+
 // TestMixedErrorRejected checks that an unknown field does not hide an error in
 // a known field elsewhere.
 func TestMixedErrorRejected(t *testing.T) {
@@ -165,6 +200,7 @@ func TestChecks(t *testing.T) {
 		{"01-cluster-scoped.txtar", 1, "gateway.yaml: GatewayClass kgateway", "kind GatewayClass of apiVersion gateway.networking.k8s.io/v1 is not supported"},
 		{"01-unknown-kind.txtar", 1, "gateway.yaml: APIService infra/v1.example.com", "kind APIService of apiVersion apiregistration.k8s.io/v1 is not supported"},
 		{"01-decode-error.txtar", 1, "gateway.yaml: Gateway infra/gw", "does not decode as a Gateway"},
+		{"01-route-decode-error.txtar", 1, "routes.yaml: HTTPRoute infra/prefix", "does not decode as an HTTPRoute"},
 		{"01-gateway-class.txtar", 1, "gateway.yaml: Gateway infra/gw spec.gatewayClassName", `"example-gateway-class" is not "kgateway"`},
 		{"02-two-gateways.txtar", 2, "resources", "want exactly one Gateway, found 2"},
 		{"02-unknown-gateway.txtar", 2, "requests[0].request.gateway", "Gateway infra/other is not in the case"},
@@ -176,15 +212,19 @@ func TestChecks(t *testing.T) {
 		{"06-signatures-overlap.txtar", 6, "nonForwarding[1].signature", "overlaps the signature of nonForwarding[0]"},
 		{"06-bare-404.txtar", 6, "nonForwarding[0].signature", "status 404 needs a header or body condition"},
 		{"06-substring.txtar", 6, "nonForwarding[1].signature", "overlaps the signature of nonForwarding[0]"},
+		{"06-signature-header-case.txtar", 0, "nonForwarding[0].signature.headers.location", "differ only by case"},
 		{"07-rule-out-of-range.txtar", 7, "requests[0].expect.rule.index", "route infra/prefix has 1 rules"},
 		{"07-backend-not-on-rule.txtar", 7, "requests[0].expect.backend", "infra/exact-r0 port 8000 is not referenced by the expected rule"},
 		{"08-create-order-missing.txtar", 8, "createOrder", "HTTPRoute infra/exact is missing"},
 		{"09-settings.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-bad-value.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
+		{"09-runner-key-with-unknown.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
+		{"09-bad-value-with-unknown.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
 		{"10-reserved-path.txtar", 10, "requests[0].request.path", "/status/"},
 		{"11-override-overlap.txtar", 11, "requests[0].overrides[1].minors", "minor 2.5 is also named by overrides[0]"},
 		{"11-override-out-of-range.txtar", 11, "requests[0].overrides[0].minors", "minor 2.3 is outside the case's range"},
 		{"11-override-no-reason.txtar", -1, "requests[0].overrides[0]", "missing property 'reason'"},
+		{"11-override-minor-alias.txtar", -1, "requests[0].overrides[0].minors[0]", "does not match pattern"},
 		{"12-control-missing.txtar", 12, "requests[1].control", "needs a control"},
 		{"00-header-case.txtar", 0, "requests[0].request.headers.x-team", "differ only by case"},
 		{"00-reserved-header.txtar", 0, "requests[0].request.headers.x-rc-via-infra.root.0", "reserved for chain evidence"},
@@ -208,6 +248,7 @@ func TestChainChecks(t *testing.T) {
 		{"00-chain-ineligible.txtar", 0, "requests[0].expect.chain", "chain-evidence needs more than one delegation level"},
 		{"07-chain-unnamed.txtar", 7, "requests[0].expect.chain[0]", "every parent entry names its rule"},
 		{"07-chain-rule.txtar", 7, "requests[0].expect.chain[0]", "rule 2 of infra/root does not delegate to apps/leaf"},
+		{"00-chain-foreign-header.txtar", 0, "routes.yaml: HTTPRoute infra/root spec.rules[1]", "adds x-rc-via-infra.root.0, but a rule may add only its own evidence header x-rc-via-infra.root.1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -537,11 +578,24 @@ func TestCoverageFile(t *testing.T) {
 		{"unknown case", "cases:\n  nope:\n    - {patch: v2.5.2, profile: default}\n", "cases.nope: no such case"},
 		{"trailing document", "cases: {}\n---\ncases:\n  base:\n    - {patch: v2.5.2, profile: default}\n", "more than one YAML document"},
 		{"unknown field", "cases: {}\nextra: 1\n", "field extra not found"},
+		{"minor alias in a patch", "cases:\n  base:\n    - {patch: v2.05.2, profile: default}\n", "want a patch like v2.5.2"},
 	} {
 		fsys := fixtureFS(t, "base.txtar")
 		fsys["coverage.yaml"] = &fstest.MapFile{Data: []byte(tt.data)}
 		if _, err := LoadFS(fsys); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: err = %v", tt.name, err)
+		}
+	}
+	// An empty or comment-only file means nothing is verified.
+	for _, data := range []string{"", "# nothing proven yet\n"} {
+		fsys := fixtureFS(t, "base.txtar")
+		fsys["coverage.yaml"] = &fstest.MapFile{Data: []byte(data)}
+		c, err := LoadFS(fsys)
+		if err != nil {
+			t.Fatalf("coverage %q: %v", data, err)
+		}
+		if got := c.List("2.5"); len(got) != 1 || got[0].Verified {
+			t.Errorf("coverage %q: list = %+v", data, got)
 		}
 	}
 }
