@@ -47,7 +47,7 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 
 | Item | Done when |
 |---|---|
-| The 13 Phase 1 cases of design §12 | Each validates in the loader and passes admission on the v2.5.2 CRDs |
+| The 14 Phase 1 cases of design §12 | Each validates in the loader and passes admission on the v2.5.2 CRDs |
 | Adapted kgateway files: own Gateway, `parentRefs` rewritten, markers, `source`, header comment | Checked in review |
 | `delegation-unresolved-child`: the inferred `replaced` outcome | Proven on kind, or the expectation changed with runner evidence and a reason |
 | Every case run on v2.5.2 | All pass, or a mismatch is investigated; an expectation changes only with runner evidence (§11.2) |

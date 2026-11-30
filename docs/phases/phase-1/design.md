@@ -54,7 +54,7 @@ The project must read as neutral and upstream-friendly, so kgateway can adopt it
 1. A versioned case format (`v1alpha1`, JSON Schema) for resources, requests and outcomes, with per-minor overrides.
 2. A Go loader that decodes and validates cases, returns the full object set a consumer needs, and by default returns only cases verified on the consumer's minor.
 3. A reference runner that proves each provable expectation on kind against a pinned release, and a report per run.
-4. 13 seed cases proven on v2.5.2 in CI, tagged `v0.1.0`.
+4. 14 seed cases proven on v2.5.2 in CI, tagged `v0.1.0`.
 
 **Non-goals**
 - Any predictor. Predictors live in consumers.
@@ -433,7 +433,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 
 ## 12. Seed cases
 
-**Phase 1** (13 cases, v2.5.2):
+**Phase 1** (14 cases, v2.5.2):
 
 | Case | Source | Shows | Outcomes |
 |---|---|---|---|
@@ -449,7 +449,8 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | `delegation-matcher-inheritance` | e2e `matcher_inheritance.yaml` | Child inherits parent matchers | match, no-match |
 | `delegation-relative-paths` | inputs `relative_paths.yaml` | Relative child paths | match |
 | `delegation-unresolved-child` | authored on the e2e `unresolved_child.yaml` pattern | Wildcard delegation to a namespace with no routes, next to a forwarding rule in the same parent | replaced match |
-| `delegated-vs-standalone-tie` | authored | Delegated and standalone entries share one sort; the tie falls to the root's age | match |
+| `delegated-vs-standalone-tie` | authored | Delegated and standalone entries share one sort; the tie falls to the root's age: the older root wins although its name sorts later | match |
+| `delegated-vs-standalone-tie-flip` | authored | Same routes, ages reversed: the standalone route wins (added after the step 1.3 review, D-032) | match |
 
 `delegation-unresolved-child` replaces the earlier `delegation-unresolved-ref`, which was not admissible (§4.5). Its `replaced` outcome was proven on kind with v2.5.2 in step 1.3 (D-032).
 
