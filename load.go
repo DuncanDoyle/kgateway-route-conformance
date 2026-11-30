@@ -122,15 +122,16 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	if err := decodeOne(data, &raw); err != nil {
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
-	settingsErrs := &caseErrors{caseName: dirName}
-	checkSettings(settingsErrs, raw.Settings)
-	if err := settingsErrs.err(); err != nil {
-		return nil, nil, err
-	}
+	// Check 9 runs first: its rejections win over an unknown-key skip, and
+	// without unknown keys they join the builder's errors.
+	b := &builder{fsys: fsys, dir: dir, raw: &raw, errs: &caseErrors{caseName: dirName}}
+	checkSettings(b.errs, raw.Settings)
 	if unknown := unknownSettings(raw.Settings); len(unknown) > 0 {
+		if err := b.errs.err(); err != nil {
+			return nil, nil, err
+		}
 		return nil, &Skip{Case: dirName, Fields: unknown}, nil
 	}
-	b := &builder{fsys: fsys, dir: dir, raw: &raw, errs: &caseErrors{caseName: dirName}}
 	if raw.Name != dirName {
 		b.errs.add(0, "name", fmt.Sprintf("%q is not the directory name %q", raw.Name, dirName))
 	}

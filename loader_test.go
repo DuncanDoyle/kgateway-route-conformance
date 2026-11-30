@@ -172,6 +172,20 @@ func TestMixedErrorRejected(t *testing.T) {
 	}
 }
 
+// TestSettingsErrorJoinsOthers checks that a check 9 rejection without unknown
+// keys is reported together with the case's other rejections.
+func TestSettingsErrorJoinsOthers(t *testing.T) {
+	fsys := fixtureFS(t, "base.txtar")
+	data := string(fsys["cases/base/case.yaml"].Data)
+	data = strings.Replace(data, "resources: [", "settings: {KGW_WEIGHTED_ROUTE_PRECEDENCE: \"yes\"}\nresources: [", 1)
+	data = strings.Replace(data, "path: /zzz}", "path: /status/zzz}", 1)
+	fsys["cases/base/case.yaml"].Data = []byte(data)
+	_, err := LoadFS(fsys)
+	if err == nil || !strings.Contains(err.Error(), "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE") || !strings.Contains(err.Error(), "requests[1].request.path") {
+		t.Fatalf("want check 9 and check 10 errors together, got %v", err)
+	}
+}
+
 func TestLoadEmbedded(t *testing.T) {
 	c, err := Load()
 	if err != nil {
