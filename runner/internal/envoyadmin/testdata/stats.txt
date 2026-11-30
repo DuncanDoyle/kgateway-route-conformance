@@ -1,0 +1,22 @@
+cluster.xds_cluster.upstream_cx_active: 1
+cluster.xds_cluster.upstream_cx_connect_fail: 0
+cluster_manager.cds.update_attempt: 6
+cluster_manager.cds.update_failure: 0
+cluster_manager.cds.update_rejected: 0
+cluster_manager.cds.update_success: 5
+cluster_manager.cds.version: 4113532947366823145
+control_plane.connected_state: 1
+control_plane.pending_requests: 0
+http.http.rds.listener~8080.config_reload: 3
+http.http.rds.listener~8080.update_attempt: 4
+http.http.rds.listener~8080.update_empty: 0
+http.http.rds.listener~8080.update_failure: 0
+http.http.rds.listener~8080.update_rejected: 0
+http.http.rds.listener~8080.update_success: 3
+http.http.downstream_rq_time: P0(nan,1) P25(nan,1.025) P50(nan,1.05) P75(nan,1.075) P90(nan,1.09) P95(nan,1.095) P99(nan,1.099) P99.5(nan,1.0995) P99.9(nan,1.0999) P100(nan,1.1)
+listener_manager.lds.update_attempt: 3
+listener_manager.lds.update_failure: 0
+listener_manager.lds.update_rejected: 0
+listener_manager.lds.update_success: 2
+listener_manager.lds.version: 13046254283392413005
+server.state: 0

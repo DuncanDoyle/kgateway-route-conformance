@@ -1,0 +1,41 @@
+{
+ "cluster_statuses": [
+  {
+   "name": "kube_team-a_echo-a_8080",
+   "observability_name": "kube_team-a_echo-a_8080",
+   "host_statuses": [
+    {
+     "address": {"socket_address": {"address": "10.244.0.14", "port_value": 3000}},
+     "stats": [{"name": "cx_active", "type": "GAUGE"}, {"name": "rq_total", "value": "4"}],
+     "health_status": {"eds_health_status": "HEALTHY"},
+     "weight": 1,
+     "locality": {}
+    }
+   ]
+  },
+  {
+   "name": "kube_team-a_echo-b_8080",
+   "observability_name": "kube_team-a_echo-b_8080",
+   "host_statuses": [
+    {
+     "address": {"socket_address": {"address": "10.244.0.14", "port_value": 3010}},
+     "stats": [{"name": "cx_active", "type": "GAUGE"}],
+     "health_status": {"eds_health_status": "HEALTHY", "failed_outlier_check": true},
+     "weight": 1,
+     "locality": {}
+    }
+   ]
+  },
+  {
+   "name": "xds_cluster",
+   "observability_name": "xds_cluster",
+   "host_statuses": [
+    {
+     "address": {"socket_address": {"address": "10.96.71.140", "port_value": 9977}},
+     "health_status": {"eds_health_status": "HEALTHY"},
+     "weight": 1
+    }
+   ]
+  }
+ ]
+}

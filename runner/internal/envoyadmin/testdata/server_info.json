@@ -1,0 +1,9 @@
+{
+ "version": "0123456789abcdef0123456789abcdef01234567/1.39.6/Clean/RELEASE/BoringSSL",
+ "state": "LIVE",
+ "hot_restart_version": "11.104",
+ "command_line_options": {"base_id": "0", "concurrency": 2, "config_path": "/etc/envoy/envoy.yaml", "log_level": "info"},
+ "node": {"id": "gw-b5489b486-zd5hm.infra", "cluster": "kube-gateway.infra.gw"},
+ "uptime_current_epoch": "39s",
+ "uptime_all_epochs": "39s"
+}
