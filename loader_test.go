@@ -237,6 +237,7 @@ func TestChecks(t *testing.T) {
 		{"10-reserved-path.txtar", 10, "requests[0].request.path", "/status/"},
 		{"10-retry-path.txtar", 10, "requests[0].request.path", "/retry/"},
 		{"10-double-slash.txtar", 10, "requests[0].request.path", "/health"},
+		{"10-bare-root.txtar", 10, "requests[0].request.path", "/status/"},
 		{"11-override-overlap.txtar", 11, "requests[0].overrides[1].minors", "minor 2.5 is also named by overrides[0]"},
 		{"11-override-out-of-range.txtar", 11, "requests[0].overrides[0].minors", "minor 2.3 is outside the case's range"},
 		{"11-override-no-reason.txtar", -1, "requests[0].overrides[0]", "missing property 'reason'"},

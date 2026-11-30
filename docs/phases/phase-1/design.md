@@ -193,7 +193,7 @@ The loader rejects a case when:
 7. An expectation names a route, rule, listener or backend that is not in the case, or a rule index out of range; or a `backend` is not referenced by the expected rule.
 8. `createOrder` is present but misses an HTTPRoute, names a missing object, or names one twice.
 9. A `settings` key is `KGW_ENABLE_ROUTE_SOURCE_METADATA` (the runner sets it), or a known key has a value outside its list (§7). A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader" (D-028).
-10. A request path starts with `/health`, `/status/`, `/retry/` or `/ws` after `//` is collapsed to `/`. The echo image answers these itself and collapses `//` before routing (`echo-basic/echo-basic.go` at `kubernetes-sigs/gateway-api-conformance-images` v0.1.0; D-032).
+10. A request path starts with `/health`, `/status/`, `/retry/` or `/ws` after `//` is collapsed to `/`, or is a bare subtree root such as `/status`, which the echo redirects. The echo image answers these itself and collapses `//` before routing (`echo-basic/echo-basic.go` at `kubernetes-sigs/gateway-api-conformance-images` v0.1.0; D-032).
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.
 12. A `no-match` request in a case with the `no-fallthrough` feature has no `control`, or its `control` is not a `match` request.
 

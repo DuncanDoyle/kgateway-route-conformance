@@ -208,7 +208,7 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 ## D-032 — Findings from the step 1.3 run (2026-11-30, phase 1)
 **Context:** Step 1.3 ran the 13 seed cases on kind with v2.5.2 (39 of 39 requests passed, 706 s).
 **Decision:** (parent's call; the owner can override)
-1. Check 10 follows echo-basic v0.1.0, whose source moved to `kubernetes-sigs/gateway-api-conformance-images`: the reserved paths are `/health`, `/status/`, `/retry/` and `/ws`, checked after `//` is collapsed to `/`, as the echo does before routing.
+1. Check 10 follows echo-basic v0.1.0, whose source moved to `kubernetes-sigs/gateway-api-conformance-images`: the reserved paths are `/health`, `/status/`, `/retry/` and `/ws`, checked after `//` is collapsed to `/`, as the echo does before routing. A bare subtree root (`/status`, `/retry`) is reserved too, because the echo redirects it.
 2. `same-port-wildcard-listener` shows what v2.5.2 does: on one port a host belongs to the most specific listener that covers it (`filterHTTPListenerIsolationHostnames` in `gateway_listener_translator.go` at v2.5.2, also at v2.4.8, not at v2.3.11). A wildcard listener's route that names that host does not compete there. The case applies from 2.4.
 3. `delegation-unresolved-child`'s `replaced` outcome is proven (status 500 with kgateway's replacement text).
 **Alternatives:** Keep the design's original claim for the wildcard case: v2.5.2 does not behave that way, so the case could never pass (§11.1).

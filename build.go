@@ -398,8 +398,10 @@ func (b *builder) buildRequests() {
 		if gw != nil {
 			req.Gateway = gw.obj.ref
 		}
+		ep, _, _ := strings.Cut(echoPath(q.Path), "?")
 		for _, p := range reservedPathPrefixes {
-			if strings.HasPrefix(echoPath(q.Path), p) {
+			// A bare subtree root ("/status") gets a redirect to "/status/" from the echo.
+			if strings.HasPrefix(ep, p) || ep == strings.TrimSuffix(p, "/") {
 				b.errs.add(10, field+".request.path", fmt.Sprintf("paths starting with %s are answered by the echo image", p))
 			}
 		}
