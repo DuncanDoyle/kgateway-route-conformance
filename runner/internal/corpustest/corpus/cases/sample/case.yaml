@@ -38,9 +38,11 @@ requests:
       outcome: match
       route: {namespace: infra, name: shared-one}
       rule: {index: 0}
+      listener: {name: http}
       unprovable: {reason: Both shared routes send to one marker.}
   - name: miss
     request: {port: 8080, host: example.com, path: /zzz}
+    control: via-b
     expect: {outcome: no-match}
   - name: closed
     request: {port: 8099, host: example.com, path: /a/1}

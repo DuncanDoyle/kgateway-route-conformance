@@ -29,6 +29,8 @@ type Evidence struct {
 	PodBefore, PodAfter gate.Pod
 	// ConfigDump is the config dump of the same Pod, read after the probe.
 	ConfigDump envoyadmin.ConfigDump
+	// ConfigDumpErr is the failure to read ConfigDump; an unread dump proves nothing.
+	ConfigDumpErr error
 	// ControlErr is the error of the control request to a listening port of the
 	// same Pod on another connection, in the same run; nil when it succeeded.
 	ControlErr error
@@ -59,6 +61,9 @@ func Decide(e Evidence) Decision {
 	}
 	if e.PodBefore.UID == "" || e.PodBefore.UID != e.PodAfter.UID || e.PodBefore.Restarts != e.PodAfter.Restarts || !e.PodAfter.Ready || e.PodAfter.Deleting {
 		return setupFailed("serving Pod changed, is not ready or is being deleted during the probe")
+	}
+	if e.ConfigDumpErr != nil {
+		return setupFailed("config dump: %v", e.ConfigDumpErr)
 	}
 	if l, ok := e.ConfigDump.ActiveListenerOn(e.Port); ok {
 		return setupFailed("listener %s is active on port %d", l.Name, e.Port)

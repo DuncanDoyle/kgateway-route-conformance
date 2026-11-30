@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -43,7 +44,7 @@ type fakeEnv struct {
 }
 
 func (f *fakeEnv) Baseline() gate.Baseline {
-	return gate.Baseline{LastWrite: time.Date(2026, 11, 30, 14, 33, 9, 0, time.UTC)}
+	return gate.Baseline{PodUID: uid, LastWrite: time.Date(2026, 11, 30, 14, 33, 9, 0, time.UTC)}
 }
 
 func (f *fakeEnv) Snapshot(context.Context) (gate.Snapshot, error) {
@@ -356,3 +357,108 @@ func TestRunWithoutInstaller(t *testing.T) {
 		t.Errorf("err %v, totals %+v", err, r.Totals)
 	}
 }
+
+func TestRunStartupRejectionNotAbsorbed(t *testing.T) {
+	// The proxy rejected an RDS update before the gate's first read: the counter
+	// is above the baseline in every snapshot, so the gate must not pass.
+	env := &fakeEnv{mutate: func(_ int, s *gate.Snapshot) { s.Stats["http.http.rds.listener~8080.update_rejected"] = 1 }}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if r.Totals.Failed != 6 || !strings.Contains(r.Requests[0].Reason, "update_rejected") {
+		t.Errorf("totals %+v, reason %q", r.Totals, r.Requests[0].Reason)
+	}
+}
+
+func TestRunPodReplacedRebases(t *testing.T) {
+	// The serving Pod is replaced before the gate passes: the new Pod's counters
+	// start at zero, and the gate passes on it.
+	env := &fakeEnv{mutate: func(n int, s *gate.Snapshot) {
+		if n > 2 {
+			s.Pods[0].UID = "pod-2"
+		}
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if r.Totals.Passed != 5 {
+		t.Errorf("totals %+v", r.Totals)
+	}
+}
+
+func TestRunUnprovableSkipsListenerCheck(t *testing.T) {
+	// shared declares a listener, but an unprovable request checks the outcome only.
+	env := &fakeEnv{mutate: func(_ int, s *gate.Snapshot) {
+		ps := s.Routes[2]["status"].(map[string]any)["parents"].([]any)[0].(map[string]any)
+		ps["conditions"].([]any)[0].(map[string]any)["status"] = "False"
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	if got := results(r)["shared"]; got.Result != report.UnprovableDeclared {
+		t.Errorf("shared: %+v", got)
+	}
+}
+
+func TestRunControlFails(t *testing.T) {
+	// miss names via-b as its control; via-b answers from the wrong marker.
+	env := &fakeEnv{respond: func(path string, _ int) Observation {
+		if path == "/b/1" {
+			return echo("echo-a", "team-a", "X-Rc-Via-Infra.parent.1")
+		}
+		return converged(path)
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	got := results(r)["miss"]
+	if got.Result != report.Fail || !strings.Contains(got.Reason, "control via-b did not pass") {
+		t.Errorf("miss: %+v", got)
+	}
+}
+
+func TestRunChartOverridesInHeader(t *testing.T) {
+	env := &fakeEnv{}
+	e, _ := engine(t, env)
+	ch := e.Pins.Charts
+	ch.Kgateway.Version = "v2.5.2-build.1"
+	e.Charts = &ch
+	r, _ := e.Run(context.Background())
+	if !r.Header.ChartOverrides || r.Header.Kgateway != "v2.5.2-build.1" {
+		t.Errorf("header %+v", r.Header)
+	}
+}
+
+// diagEnv fails every request and cannot save diagnostics.
+type diagEnv struct{ *fakeEnv }
+
+func (d *diagEnv) SaveDiagnostics(context.Context, string) error { return errors.New("disk full") }
+
+func TestRunDiagnosticsErrorReported(t *testing.T) {
+	env := &fakeEnv{mutate: func(_ int, s *gate.Snapshot) { s.Stats["control_plane.connected_state"] = 0 }}
+	e, inst := engine(t, env)
+	inst.cluster.env = &diagEnv{env}
+	e.DiagnosticsDir = t.TempDir()
+	r, _ := e.Run(context.Background())
+	if !strings.Contains(r.Requests[0].Reason, "diagnostics not saved: disk full") {
+		t.Errorf("reason %q", r.Requests[0].Reason)
+	}
+}
+
+// teardownCluster fails setup and the teardown after it.
+type teardownCluster struct{ fakeCluster }
+
+func (c *teardownCluster) SetupCase(context.Context, *rc.Case) (CaseEnv, error) {
+	return nil, fmt.Errorf("apply: boom; %w: namespace stuck", ErrTeardown)
+}
+
+func TestRunStopsWhenTeardownFails(t *testing.T) {
+	env := &fakeEnv{}
+	e, _ := engine(t, env)
+	tc := &teardownCluster{}
+	e.Installer = installerFunc(func() Cluster { return tc })
+	r, err := e.Run(context.Background())
+	if !errors.Is(err, ErrTeardown) || r.Totals.SetupFailed != 6 || !tc.closed {
+		t.Errorf("err %v, totals %+v, closed %v", err, r.Totals, tc.closed)
+	}
+}
+
+type installerFunc func() Cluster
+
+func (f installerFunc) Install(context.Context, ClusterConfig) (Cluster, error) { return f(), nil }

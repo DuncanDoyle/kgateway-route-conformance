@@ -5,6 +5,7 @@ package run
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
@@ -13,6 +14,10 @@ import (
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/nolistener"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
+
+// ErrTeardown in a SetupCase error means the case could not be deleted: the run
+// stops, since a leftover case can change the next case's results.
+var ErrTeardown = errors.New("case teardown failed")
 
 // Installer creates a cluster for one minor and profile (design §9.2 steps 1–3).
 type Installer interface {

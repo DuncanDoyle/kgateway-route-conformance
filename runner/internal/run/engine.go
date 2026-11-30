@@ -116,10 +116,10 @@ func (e *Engine) Run(ctx context.Context) (*report.Report, error) {
 	for i, c := range torun {
 		if err := e.runCase(ctx, r, cl, c); err != nil {
 			_, err = e.abort(r, torun[i+1:], err)
-			return r, errors.Join(err, cl.Close(ctx))
+			return r, errors.Join(err, cl.Close(context.WithoutCancel(ctx)))
 		}
 	}
-	return r, cl.Close(ctx)
+	return r, cl.Close(context.WithoutCancel(ctx))
 }
 
 func (e *Engine) wanted(name string) bool {
@@ -130,6 +130,10 @@ func (e *Engine) header() report.Header {
 	h := e.Header
 	h.Minor, h.Profile = e.Minor, e.Profile
 	h.Kgateway = e.Pins.Kgateway
+	if e.Charts != nil {
+		// Overridden charts are not the pinned release.
+		h.Kgateway, h.ChartOverrides = e.Charts.Kgateway.Version, true
+	}
 	ch := e.charts()
 	h.Charts = []string{report.ChartString(ch.CRDs.Ref, ch.CRDs.Version), report.ChartString(ch.Kgateway.Ref, ch.Kgateway.Version)}
 	h.GatewayAPI = e.Pins.GatewayAPI.Version
@@ -188,22 +192,65 @@ func (e *Engine) runCase(ctx context.Context, r *report.Report, cl Cluster, c *r
 	env, err := cl.SetupCase(ctx, c)
 	if err != nil {
 		e.caseResult(r, c, report.SetupFailed, "setup: "+err.Error())
+		if errors.Is(err, ErrTeardown) {
+			return fmt.Errorf("case %s: %w", c.Name, err)
+		}
 		return ctx.Err()
 	}
 	entries := e.probeCase(ctx, r, env, c)
-	failed := false
+	checkControls(c, entries)
+	var failed []int
+	for i, ent := range entries {
+		if ent.Result == report.Fail || ent.Result == report.Unstable || ent.Result == report.SetupFailed {
+			failed = append(failed, i)
+		}
+	}
+	if len(failed) > 0 && e.DiagnosticsDir != "" {
+		// A diagnostics failure does not change the results; the reasons say it.
+		if err := env.SaveDiagnostics(ctx, filepath.Join(e.DiagnosticsDir, c.Name)); err != nil {
+			for _, i := range failed {
+				entries[i].Reason += " (diagnostics not saved: " + err.Error() + ")"
+			}
+		}
+	}
 	for _, ent := range entries {
 		r.Add(ent)
-		failed = failed || ent.Result == report.Fail || ent.Result == report.Unstable || ent.Result == report.SetupFailed
-	}
-	if failed && e.DiagnosticsDir != "" {
-		// A diagnostics failure does not change the results.
-		_ = env.SaveDiagnostics(ctx, filepath.Join(e.DiagnosticsDir, c.Name))
 	}
 	if err := env.Teardown(ctx); err != nil {
 		return fmt.Errorf("case %s: teardown: %w", c.Name, err)
 	}
 	return ctx.Err()
+}
+
+// checkControls fails a passing no-match request whose control did not pass with
+// an identified route (design §5.2): without it, a dead competing route would pass.
+func checkControls(c *rc.Case, entries []report.Entry) {
+	byName := map[string]report.Entry{}
+	for _, ent := range entries {
+		byName[ent.Request] = ent
+	}
+	for i, ent := range entries {
+		req := requestNamed(c, ent.Request)
+		if req == nil || req.Control == "" || ent.Result != report.Pass {
+			continue
+		}
+		ctl, ok := byName[req.Control]
+		switch {
+		case !ok || ctl.Result != report.Pass:
+			entries[i].Result, entries[i].Reason = report.Fail, fmt.Sprintf("control %s did not pass (%s)", req.Control, ctl.Result)
+		case ctl.Expected == nil || ctl.Expected.Route == "":
+			entries[i].Result, entries[i].Reason = report.Fail, fmt.Sprintf("control %s does not identify a route", req.Control)
+		}
+	}
+}
+
+func requestNamed(c *rc.Case, name string) *rc.Request {
+	for _, r := range c.Requests {
+		if r.Name == name {
+			return r
+		}
+	}
+	return nil
 }
 
 // probeCase runs the gate and every request, and runs the gate again when the
@@ -244,17 +291,19 @@ func (e *Engine) caseEntries(c *rc.Case, res report.Result, reason string, resta
 }
 
 // runGate polls until the gate passes or one step stays failing past the step
-// timeout. It fills the baseline's Pod and counters from the first read of the
-// serving Pod, and again when the serving Pod changes.
+// timeout. Each snapshot gets the time left of that timeout as its deadline.
 func (e *Engine) runGate(ctx context.Context, env CaseEnv, plan gate.Plan, base *gate.Baseline) (gate.Fingerprint, *gate.Result) {
 	var prev *gate.Snapshot
 	var step gate.Step
 	since := e.Clock.Now()
 	for {
-		s, err := env.Snapshot(ctx)
+		left := e.StepTimeout - e.Clock.Now().Sub(since)
+		sctx, cancel := context.WithTimeout(ctx, max(left, e.PollInterval))
+		s, err := env.Snapshot(sctx)
+		cancel()
 		res := gate.Result{Step: gate.StepPod, Reason: fmt.Sprintf("snapshot: %v", err)}
 		if err == nil {
-			e.fillBaseline(base, s)
+			rebase(base, s)
 			res = gate.Check(plan, *base, prev, s)
 			if res.Pass {
 				return res.Fingerprint, nil
@@ -280,25 +329,17 @@ func (e *Engine) runGate(ctx context.Context, env CaseEnv, plan gate.Plan, base 
 	}
 }
 
-func (e *Engine) fillBaseline(b *gate.Baseline, s gate.Snapshot) {
+// rebase moves the baseline to a new serving Pod. Envoy's counters start at zero
+// in a new Pod, so the new baseline counts every update it rejected or failed.
+func rebase(b *gate.Baseline, s gate.Snapshot) {
 	var live []gate.Pod
 	for _, p := range s.Pods {
 		if !p.Deleting {
 			live = append(live, p)
 		}
 	}
-	if len(live) != 1 || !live[0].Ready || len(s.Stats) == 0 {
-		return
-	}
-	uid := live[0].UID
-	switch {
-	case b.PodUID != "" && b.PodUID != uid:
-		// The serving Pod changed: the gate starts again on the new Pod's counters.
-		b.PodUID, b.Counters = uid, maps.Clone(s.Stats)
-	case b.Counters == nil:
-		b.PodUID, b.Counters = uid, maps.Clone(s.Stats)
-	default:
-		b.PodUID = uid
+	if len(live) == 1 && live[0].Ready && live[0].UID != b.PodUID {
+		b.PodUID, b.Counters = live[0].UID, nil
 	}
 }
 
@@ -317,7 +358,7 @@ func (e *Engine) probeRequests(ctx context.Context, env CaseEnv, c *rc.Case, pla
 		if err != nil || fp.Changed(gate.FingerprintOf(plan, s)) {
 			return nil, true
 		}
-		if passed(ent.Result) && exp.Listener != "" && exp.Route != nil {
+		if ent.Result == report.Pass && exp.Listener != "" && exp.Route != nil {
 			if reason := gate.ListenerConsistent(s, *exp.Route, exp.Listener, req.Port, plan.Controller); reason != "" {
 				ent.Result, ent.Reason = report.Fail, "listener: "+reason
 			}
@@ -378,8 +419,6 @@ func (e *Engine) probe(ctx context.Context, env CaseEnv, c *rc.Case, req *rc.Req
 	}
 	return ent
 }
-
-func passed(r report.Result) bool { return r == report.Pass || r == report.UnprovableDeclared }
 
 // sameResult compares the class and the marker or signature of two results.
 func sameResult(a, b classify.Result) bool {

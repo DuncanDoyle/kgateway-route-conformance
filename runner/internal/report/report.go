@@ -43,7 +43,10 @@ type Header struct {
 	CorpusVersion string `yaml:"corpusVersion"`
 	RunnerVersion string `yaml:"runnerVersion"`
 	Minor         string `yaml:"minor"`
-	Kgateway      string `yaml:"kgateway"`
+	// Kgateway is the pinned patch, or the kgateway chart version when ChartOverrides is set.
+	Kgateway string `yaml:"kgateway"`
+	// ChartOverrides is true when the run installed charts other than the pinned ones.
+	ChartOverrides bool `yaml:"chartOverrides,omitempty"`
 	// Charts are "ref@version" for the CRD chart and the kgateway chart.
 	Charts     []string `yaml:"charts"`
 	GatewayAPI string   `yaml:"gatewayAPI"`

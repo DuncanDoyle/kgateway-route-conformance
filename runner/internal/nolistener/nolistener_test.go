@@ -57,6 +57,7 @@ func TestDecide(t *testing.T) {
 		{"pod replaced", func(e *Evidence) { e.PodAfter.UID = "other" }, false},
 		{"pod not ready", func(e *Evidence) { e.PodAfter.Ready = false }, false},
 		{"pod being deleted", func(e *Evidence) { e.PodAfter.Deleting = true }, false},
+		{"config dump not read", func(e *Evidence) { e.ConfigDump, e.ConfigDumpErr = envoyadmin.ConfigDump{}, errors.New("timeout") }, false},
 		{"control failed", func(e *Evidence) { e.ControlErr = errors.New("connection reset") }, false},
 	}
 	for _, tt := range tests {
