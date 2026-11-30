@@ -3,6 +3,8 @@
 cases:
   delegated-vs-standalone-tie:
     - {patch: v2.5.2, profile: default}
+  delegated-vs-standalone-tie-flip:
+    - {patch: v2.5.2, profile: default}
   delegation-basic:
     - {patch: v2.5.2, profile: default}
   delegation-matcher-inheritance:
