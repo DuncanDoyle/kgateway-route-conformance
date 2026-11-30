@@ -38,7 +38,7 @@ func TestRunUsage(t *testing.T) {
 	}
 }
 
-func TestRunWithoutClusterSupport(t *testing.T) {
+func TestRunEmptyCorpus(t *testing.T) {
 	// The embedded corpus may have no cases yet; the run still writes a report.
 	var out, errOut bytes.Buffer
 	code := realMain(context.Background(), []string{"run", "-minor", "2.5"}, &out, &errOut)

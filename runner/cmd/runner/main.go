@@ -3,9 +3,10 @@
 //	runner version
 //	runner run -minor 2.5 [-profile default] [-case a,b] [-out report.yaml]
 //	           [-diagnostics dir] [-chart-crds ref@version] [-chart-kgateway ref@version]
+//	           [-workdir dir] [-cluster-name name] [-keep-cluster]
 //
-// "run" needs the cluster support, which is not built yet; until then it
-// records every case it would run as setup-failed.
+// "run" creates a kind cluster for the minor with its own kubeconfig file in
+// the work directory, runs the cases and deletes the cluster.
 package main
 
 import (
@@ -20,13 +21,11 @@ import (
 	"strings"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/kind"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
-
-// installer creates clusters; nil until the cluster support exists.
-var installer run.Installer
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -70,6 +69,9 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	diag := fl.String("diagnostics", "", "directory for the diagnostics of failed cases")
 	crds := fl.String("chart-crds", "", "override the kgateway-crds chart as ref@version")
 	kgw := fl.String("chart-kgateway", "", "override the kgateway chart as ref@version")
+	work := fl.String("workdir", "", "directory for the cluster kubeconfig and chart values; empty makes a temporary one")
+	name := fl.String("cluster-name", "", "kind cluster name; empty uses krc-<minor>-<profile>")
+	keep := fl.Bool("keep-cluster", false, "keep the kind cluster after the run")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
@@ -94,8 +96,9 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	}
 	e := &run.Engine{
 		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
-		Installer: installer, DiagnosticsDir: *diag,
-		Header: report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
+		Installer:      &kind.Installer{WorkDir: *work, Name: *name, Log: stderr, KeepCluster: *keep},
+		DiagnosticsDir: *diag,
+		Header:         report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
 	}
 	if *cases != "" {
 		e.Cases = strings.Split(*cases, ",")
