@@ -75,3 +75,25 @@ requests:
   - name: foo-parent-header-missing
     request: {port: 8080, host: foo.com, path: "/x/a/1?query1=val1"}
     expect: {outcome: no-match}
+  - name: foo-child-header-omitted
+    request: {port: 8080, host: foo.com, path: "/x/a/3?query1=val1&queryA=valA", headers: {header1: val1}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-b}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-b, port: 8090}
+      chain: [infra/foo-route, a/route-b]
+  - name: foo-child-query-omitted
+    request: {port: 8080, host: foo.com, path: "/x/a/3?query1=val1", headers: {header1: val1, headerA: valA}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-b}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-b, port: 8090}
+      chain: [infra/foo-route, a/route-b]
+  - name: foo-parent-header-omitted
+    request: {port: 8080, host: foo.com, path: "/x/a/3?query1=val1&queryA=valA", headers: {headerA: valA}}
+    expect: {outcome: no-match}
+  - name: foo-parent-query-omitted
+    request: {port: 8080, host: foo.com, path: "/x/a/3?queryA=valA", headers: {header1: val1, headerA: valA}}
+    expect: {outcome: no-match}
