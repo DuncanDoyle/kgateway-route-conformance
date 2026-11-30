@@ -29,6 +29,8 @@ import (
 
 // Install defaults.
 const (
+	// alreadyExists is in kind's error when a cluster of that name exists.
+	alreadyExists = "already exist"
 	// Namespace is where the kgateway charts are installed.
 	Namespace      = "kgateway-system"
 	installTimeout = 5 * time.Minute
@@ -116,11 +118,13 @@ func (in *Installer) prepare(ctx context.Context, cfg run.ClusterConfig) (*Clust
 // create creates the kind cluster with its own kubeconfig file.
 func (cl *Cluster) create(ctx context.Context) error {
 	cl.in.logf("creating kind cluster %s (%s)", cl.name, cl.pins.Kind.NodeImage)
-	if _, err := cl.command(ctx, "kind", "create", "cluster", "--name", cl.name, "--image", cl.pins.Kind.NodeImage,
-		"--kubeconfig", cl.kubeconfig, "--wait", "3m"); err != nil {
+	out, err := cl.command(ctx, "kind", "create", "cluster", "--name", cl.name, "--image", cl.pins.Kind.NodeImage,
+		"--kubeconfig", cl.kubeconfig, "--wait", "3m")
+	// A cluster that already existed belongs to someone else; anything else this run started, so it deletes it.
+	cl.owned = !strings.Contains(out, alreadyExists)
+	if err != nil {
 		return err
 	}
-	var err error
 	cl.c, err = newClients(cl.kubeconfig)
 	return err
 }
@@ -233,21 +237,28 @@ type Cluster struct {
 	pins             versions.Pins
 	in               *Installer
 	c                *clients
+	// owned is true once this run started creating the cluster, unless kind found it existing.
+	owned bool
 
 	// beforeCreate is a test hook called before each createOrder route is created.
 	beforeCreate func(group, index int)
 	// checked records the HTTPRoute timestamps read back per case, for tests.
 	checked map[string][]routeTime
+	// baselines records the route versions read before the last write group per case, for tests.
+	baselines map[string]map[string]string
 }
 
 // Kubeconfig returns the path of the cluster's own kubeconfig file.
 func (cl *Cluster) Kubeconfig() string { return cl.kubeconfig }
 
-// Close deletes the cluster, unless the installer keeps it. It runs on a fresh
+// Close deletes the cluster when this run created it, unless the installer keeps it. It runs on a fresh
 // context, so a cancelled run still deletes its cluster.
 func (cl *Cluster) Close(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
 	defer cancel()
+	if !cl.owned {
+		return nil
+	}
 	if cl.in.KeepCluster {
 		cl.in.logf("keeping kind cluster %s (kubeconfig %s)", cl.name, cl.kubeconfig)
 		return nil

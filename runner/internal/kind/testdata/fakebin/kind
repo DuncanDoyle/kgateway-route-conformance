@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fake kind for installer tests: logs each call to $HOME/kind.log; "create"
+# prints $HOME/create.out and fails.
+echo "$*" >> "$HOME/kind.log"
+case "$1" in
+version) echo "kind v0.33.0 go1.27.0 darwin/arm64" ;;
+get) ;;
+create) cat "$HOME/create.out"; exit 1 ;;
+delete) ;;
+esac
