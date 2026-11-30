@@ -184,6 +184,14 @@ func testReport(t *testing.T, ctx context.Context, e *run.Engine, cl *Cluster, w
 		byName[rt.Route.Name] = rt.Created
 	}
 	t.Logf("tie timestamps: %v", ts)
+	// D-031: the version baseline is read after the earlier groups reached the proxy.
+	for _, name := range []string{"tie", "forward"} {
+		v := cl.baselines[name]["listener~8080"]
+		t.Logf("%s: route version before the last write group: %q", name, v)
+		if v == "" {
+			t.Errorf("%s: no route version before the last write group", name)
+		}
+	}
 	if len(ts) != 3 || !byName["first"].Equal(byName["second"]) || !byName["third"].After(byName["first"]) {
 		t.Errorf("tie timestamps not checked as expected: %v", ts)
 	}
@@ -399,6 +407,9 @@ func testTunnelFailure(t *testing.T, ctx context.Context, e *run.Engine, tc *tun
 	if tc.decision == nil {
 		t.Fatal("the proxy Pod was never deleted")
 	}
+	if !tc.noResponse {
+		t.Fatalf("the probe after the deletion did not end without a response: %s", tc.decision.Reason)
+	}
 	t.Logf("probe after the deletion: no-listener=%v, reason: %s", tc.decision.NoListener, tc.decision.Reason)
 	if tc.decision.NoListener || tc.decision.Reason == "" {
 		t.Errorf("tunnel failure decided as %+v", *tc.decision)
@@ -417,6 +428,8 @@ type tunnelCluster struct {
 	t        *testing.T
 	deleted  bool
 	decision *nolistener.Decision
+	// noResponse is true when the probe after the deletion got neither a response nor a send error.
+	noResponse bool
 }
 
 func (tc *tunnelCluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, error) {
@@ -456,5 +469,6 @@ func (te tunnelEnv) Send(ctx context.Context, r *rc.Request) (run.Observation, e
 		}
 	}
 	te.tc.decision = &d
+	te.tc.noResponse = err == nil && obs.Response == nil && obs.NoResponse != nil
 	return obs, err
 }
