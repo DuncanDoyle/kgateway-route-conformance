@@ -1,0 +1,30 @@
+schemaVersion: v1alpha1
+name: forward
+description: Runner test case with a forwarding match, a chain proven by header, a miss and a closed port.
+kgateway: {min: "2.5"}
+features: [delegation, chain-evidence]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: forward
+    request: {port: 8080, host: example.com, path: /f/1}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: parent}
+      rule: {index: 2}
+      backend: {namespace: infra, name: echo-f, port: 8080}
+      listener: {name: http}
+  - name: chain
+    request: {port: 8080, host: example.com, path: /a/1}
+    expect:
+      outcome: match
+      route: {namespace: team-a, name: child}
+      rule: {index: 0}
+      backend: {namespace: team-a, name: echo-a, port: 8080}
+      listener: {name: http}
+      chain: ["infra/parent#0", team-a/child]
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}
+  - name: closed
+    request: {port: 8099, host: example.com, path: /f/1}
+    expect: {outcome: no-listener}

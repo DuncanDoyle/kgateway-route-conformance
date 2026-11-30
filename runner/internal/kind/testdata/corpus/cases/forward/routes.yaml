@@ -1,0 +1,30 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: parent, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: x-rc-via-infra.parent.0, value: "1"}]}
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: child, namespace: team-a}]
+    - matches: [{path: {type: PathPrefix, value: /b}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: x-rc-via-infra.parent.1, value: "1"}]}
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: child, namespace: team-a}]
+    - matches: [{path: {type: PathPrefix, value: /f}}]
+      backendRefs: [{name: echo-f, port: 8080}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: child, namespace: team-a}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: parent, namespace: infra}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      backendRefs: [{name: echo-a, port: 8080}]
+    - matches: [{path: {type: PathPrefix, value: /b}}]
+      backendRefs: [{name: echo-b, port: 8080}]

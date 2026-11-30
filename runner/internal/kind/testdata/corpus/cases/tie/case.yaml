@@ -1,0 +1,16 @@
+schemaVersion: v1alpha1
+name: tie
+description: Runner test case with a createOrder tie; with equal timestamps the route first by namespace and name wins.
+kgateway: {min: "2.5"}
+resources: [resources.yaml]
+createOrder:
+  - [infra/first, infra/second]
+  - [infra/third]
+requests:
+  - name: tie
+    request: {port: 8080, host: example.com, path: /t}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: first}
+      rule: {index: 0}
+      backend: {namespace: infra, name: echo-first, port: 8080}

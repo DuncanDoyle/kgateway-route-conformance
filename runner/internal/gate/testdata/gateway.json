@@ -1,0 +1,105 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "Gateway",
+  "metadata": {
+    "creationTimestamp": "2026-11-30T15:16:00Z",
+    "generation": 1,
+    "name": "gw",
+    "namespace": "infra",
+    "resourceVersion": "2986",
+    "uid": "0a77773f-9822-401f-af41-419d9e3002c9"
+  },
+  "spec": {
+    "gatewayClassName": "kgateway",
+    "listeners": [
+      {
+        "allowedRoutes": {
+          "namespaces": {
+            "from": "All"
+          }
+        },
+        "name": "http",
+        "port": 8080,
+        "protocol": "HTTP"
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-30T15:16:00Z",
+        "message": "Successfully accepted Gateway",
+        "observedGeneration": 1,
+        "reason": "Accepted",
+        "status": "True",
+        "type": "Accepted"
+      },
+      {
+        "lastTransitionTime": "2026-11-30T15:16:00Z",
+        "message": "Successfully programmed Gateway",
+        "observedGeneration": 1,
+        "reason": "Programmed",
+        "status": "True",
+        "type": "Programmed"
+      },
+      {
+        "lastTransitionTime": "2026-11-30T15:16:00Z",
+        "message": "Successfully resolved all Gateway references",
+        "observedGeneration": 1,
+        "reason": "ResolvedRefs",
+        "status": "True",
+        "type": "ResolvedRefs"
+      }
+    ],
+    "listeners": [
+      {
+        "attachedRoutes": 1,
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-11-30T15:16:00Z",
+            "message": "Successfully accepted Listener",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-11-30T15:16:00Z",
+            "message": "Successfully verified that Listener has no conflicts",
+            "observedGeneration": 1,
+            "reason": "NoConflicts",
+            "status": "False",
+            "type": "Conflicted"
+          },
+          {
+            "lastTransitionTime": "2026-11-30T15:16:00Z",
+            "message": "Successfully resolved all references",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          },
+          {
+            "lastTransitionTime": "2026-11-30T15:16:00Z",
+            "message": "Successfully programmed Listener",
+            "observedGeneration": 1,
+            "reason": "Programmed",
+            "status": "True",
+            "type": "Programmed"
+          }
+        ],
+        "name": "http",
+        "supportedKinds": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute"
+          },
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "GRPCRoute"
+          }
+        ]
+      }
+    ]
+  }
+}

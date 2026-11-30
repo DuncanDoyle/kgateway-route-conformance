@@ -1,0 +1,406 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "creationTimestamp": "2026-11-30T15:16:00Z",
+        "generation": 2,
+        "name": "parent",
+        "namespace": "infra",
+        "resourceVersion": "3034",
+        "uid": "614267da-296b-4b11-b92f-74e2789006dc"
+      },
+      "spec": {
+        "hostnames": [
+          "example.com"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "gw"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "name": "child",
+                "namespace": "team-a",
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "add": [
+                    {
+                      "name": "x-rc-via-infra.parent.0",
+                      "value": "1"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/a"
+                }
+              }
+            ]
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "name": "child",
+                "namespace": "team-a",
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "add": [
+                    {
+                      "name": "x-rc-via-infra.parent.1",
+                      "value": "1"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/b"
+                }
+              }
+            ]
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "name": "noref",
+                "namespace": "team-a",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/c"
+                }
+              }
+            ]
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "name": "excluded",
+                "namespace": "team-a",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/d"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-11-30T15:16:08Z",
+                "message": "gateway.networking.k8s.io/HTTPRoute/team-a/excluded: unresolved reference",
+                "observedGeneration": 2,
+                "reason": "BackendNotFound",
+                "status": "False",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:00Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 2,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:00Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 2,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "kgateway.dev/kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "gw"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "creationTimestamp": "2026-11-30T15:16:00Z",
+        "generation": 2,
+        "name": "child",
+        "namespace": "team-a",
+        "resourceVersion": "3036",
+        "uid": "762c5176-1793-46c6-a592-377176aff6ae"
+      },
+      "spec": {
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "parent",
+            "namespace": "infra"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "echo-a",
+                "port": 8080,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "add": [
+                    {
+                      "name": "x-child",
+                      "value": "1"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/a"
+                }
+              }
+            ]
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "echo-b",
+                "port": 8080,
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/b"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-11-30T15:16:00Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 2,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:00Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 2,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:00Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 2,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "kgateway.dev/kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "parent",
+              "namespace": "infra"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "creationTimestamp": "2026-11-30T15:16:08Z",
+        "generation": 1,
+        "name": "excluded",
+        "namespace": "team-a",
+        "resourceVersion": "3039",
+        "uid": "c9a40e93-c56b-461d-b96f-dd749c17d1be"
+      },
+      "spec": {
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "other",
+            "namespace": "infra"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "echo-b",
+                "port": 8080,
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/d"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "creationTimestamp": "2026-11-30T15:16:08Z",
+        "generation": 1,
+        "name": "noref",
+        "namespace": "team-a",
+        "resourceVersion": "3038",
+        "uid": "cf4be730-d9df-4f26-9771-6fd81e574c93"
+      },
+      "spec": {
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "echo-a",
+                "port": 8080,
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/c"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-11-30T15:16:08Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:08Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-11-30T15:16:08Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "kgateway.dev/kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "parent",
+              "namespace": "infra"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

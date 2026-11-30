@@ -1,25 +1,87 @@
 package main
 
 import (
-	"runtime/debug"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"strings"
 	"testing"
+
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
 
-func TestCorpusVersion(t *testing.T) {
-	const root = "github.com/DuncanDoyle/kgateway-route-conformance"
-	settings := []debug.BuildSetting{{Key: "vcs.revision", Value: "abc123"}, {Key: "vcs.modified", Value: "true"}}
+func TestVersion(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := realMain(context.Background(), []string{"version"}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if !strings.HasPrefix(out.String(), "runner ") || !strings.Contains(out.String(), "\ncorpus ") {
+		t.Errorf("output %q", out.String())
+	}
+}
+
+func TestRunUsage(t *testing.T) {
 	tests := []struct {
-		name string
-		bi   *debug.BuildInfo
-		want string
+		args []string
+		code int
 	}{
-		{"tagged", &debug.BuildInfo{Deps: []*debug.Module{{Path: root, Version: "v0.1.0"}}}, "v0.1.0"},
-		{"workspace", &debug.BuildInfo{Deps: []*debug.Module{{Path: root, Version: "(devel)"}}, Settings: settings}, "devel abc123 (modified)"},
-		{"missing", &debug.BuildInfo{}, "unknown"},
+		{nil, 2},
+		{[]string{"nope"}, 2},
+		{[]string{"run"}, 2},
+		{[]string{"run", "-minor", "9.9"}, 1},
+		{[]string{"run", "-minor", "2.5", "-chart-crds", "no-version"}, 2},
 	}
 	for _, tt := range tests {
-		if got := corpusVersion(tt.bi); got != tt.want {
-			t.Errorf("%s: corpusVersion = %q, want %q", tt.name, got, tt.want)
+		var out, errOut bytes.Buffer
+		if code := realMain(context.Background(), tt.args, &out, &errOut); code != tt.code {
+			t.Errorf("%v: exit %d, want %d (%s)", tt.args, code, tt.code, errOut.String())
 		}
+	}
+}
+
+// failingInstaller stands in for kind: it never creates a cluster.
+type failingInstaller struct{ calls *int }
+
+func (f failingInstaller) Install(context.Context, run.ClusterConfig) (run.Cluster, error) {
+	*f.calls++
+	return nil, errors.New("no clusters in unit tests")
+}
+
+func TestRunWritesReport(t *testing.T) {
+	// Whether or not the embedded corpus has cases, the run writes a report and
+	// never reaches kind: any case to run fails at the fake install.
+	calls := 0
+	old := newInstaller
+	newInstaller = func(string, string, io.Writer, bool) run.Installer { return failingInstaller{&calls} }
+	defer func() { newInstaller = old }()
+	var out, errOut bytes.Buffer
+	code := realMain(context.Background(), []string{"run", "-minor", "2.5", "-diagnostics", ""}, &out, &errOut)
+	if !strings.Contains(out.String(), "totals:") {
+		t.Fatalf("exit %d, no report: %s %s", code, out.String(), errOut.String())
+	}
+	if calls > 0 && (code != 1 || !strings.Contains(out.String(), "no clusters in unit tests")) {
+		t.Errorf("install called, exit %d: %s", code, out.String())
+	}
+	if calls == 0 && code != 0 {
+		t.Errorf("nothing to run, exit %d: %s", code, errOut.String())
+	}
+}
+
+func TestChartOverrides(t *testing.T) {
+	pins, err := versions.For("2.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := chartOverrides(pins.Charts, "", "oci://example.test/charts/kgateway@v2.5.2-build.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Kgateway.Ref != "oci://example.test/charts/kgateway" || c.Kgateway.Version != "v2.5.2-build.1" || c.CRDs != pins.Charts.CRDs {
+		t.Errorf("charts %+v", c)
+	}
+	if c, _ := chartOverrides(pins.Charts, "", ""); c != nil {
+		t.Errorf("no overrides gave %+v", c)
 	}
 }

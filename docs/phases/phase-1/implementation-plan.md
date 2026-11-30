@@ -20,7 +20,7 @@ One reviewable change per step, in order; each step ends with its tests green. N
 
 ## Step 1.2 — Reference runner
 
-Start with the checks the design marks "(inferred)". Each result goes into the design (the marker is removed) or becomes a design change through `decisions.md` before more runner code.
+Start with the checks the design marks "(inferred)". Each result goes into the design (the marker is removed) or becomes a design change through `decisions.md` before more runner code. Done 2026-11-30 on kind with v2.5.2: all seven checked, results in D-030.
 
 | Check on v2.5.2 | Design ref |
 |---|---|
@@ -73,7 +73,7 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 | Risk | Handling |
 |---|---|
 | An "(inferred)" runner fact does not hold on v2.5.2 | Step 1.2 checks them first; a failure changes the design via `decisions.md` |
-| The stale-RDS test cannot be built on kind (no NetworkPolicy enforcement) | Use another deterministic way to cut xDS; if there is none, raise it with the owner before continuing |
+| The stale-RDS test cannot be built on kind | Resolved in step 1.2: kindnet enforces NetworkPolicy on new connections only, so the fixture restarts the controller (D-030) |
 | Proxy startup per case makes CI slow | Measure in step 1.3; above 30 minutes, propose a shared Gateway per batch as a design change |
 | Equal timestamps are hard to get | Not needed in Phase 1 cases; Phase 2 `tie-namespace-name` retries, then `setup-failed` |
 | Module path changes on upstream adoption | Accepted (D-026); a move is a new major path |

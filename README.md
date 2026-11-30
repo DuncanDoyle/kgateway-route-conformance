@@ -47,6 +47,10 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 | 2.4 | v2.4.8 | v1.6.1 |
 | 2.5 | v2.5.2 | v1.7.0 |
 
+## Development notes
+
+The runner module needs Go 1.26, and `go.work` includes it. For loader-only work on Go 1.24, run Go commands with `GOWORK=off`.
+
 ## License
 
 Apache-2.0. See [`LICENSE`](LICENSE).
