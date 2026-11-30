@@ -1,0 +1,30 @@
+# The delegated entry from team1/child and the standalone entry tie on every
+# match step. The root is the oldest route and the child the newest.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: root, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /shop}}]
+      backendRefs:
+        - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: child, namespace: team1}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: standalone, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: Exact, value: /shop/cart}}]
+      backendRefs: [{name: standalone-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: child, namespace: team1}
+spec:
+  rules:
+    - matches: [{path: {type: Exact, value: /shop/cart}}]
+      backendRefs: [{name: child-r0, port: 8000}]

@@ -1,0 +1,49 @@
+schemaVersion: v1alpha1
+name: method-header-query-counts
+description: With equal paths, a rule with a method match wins over one without, then more header matches win, then more query matches win.
+kgateway: {min: "2.3"}
+features: [gateway-api-core]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: method-wins
+    request: {port: 8080, host: example.com, method: POST, path: /m}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-post}
+      rule: {index: 0}
+      backend: {namespace: infra, name: b-post-r0, port: 8000}
+  - name: other-method
+    request: {port: 8080, host: example.com, path: /m}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: a-any-method}
+      rule: {index: 0}
+      backend: {namespace: infra, name: a-any-method-r0, port: 8000}
+  - name: more-headers-win
+    request: {port: 8080, host: example.com, path: /h, headers: {x-a: "1", x-b: "1"}}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-two-headers}
+      rule: {index: 0}
+      backend: {namespace: infra, name: b-two-headers-r0, port: 8000}
+  - name: one-header
+    request: {port: 8080, host: example.com, path: /h, headers: {x-a: "1"}}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: a-one-header}
+      rule: {index: 0}
+      backend: {namespace: infra, name: a-one-header-r0, port: 8000}
+  - name: more-queries-win
+    request: {port: 8080, host: example.com, path: "/q?a=1&b=1"}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-two-queries}
+      rule: {index: 0}
+      backend: {namespace: infra, name: b-two-queries-r0, port: 8000}
+  - name: one-query
+    request: {port: 8080, host: example.com, path: "/q?a=1"}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: a-one-query}
+      rule: {index: 0}
+      backend: {namespace: infra, name: a-one-query-r0, port: 8000}

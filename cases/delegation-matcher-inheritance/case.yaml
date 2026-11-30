@@ -1,0 +1,32 @@
+schemaVersion: v1alpha1
+name: delegation-matcher-inheritance
+description: A child that inherits parent matchers appends its path to each parent's prefix, so two parents reach the same child rule under different paths.
+source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.2}
+kgateway: {min: "2.3"}
+features: [delegation, matcher-inheritance]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: via-parent1
+    request: {port: 8080, host: example.com, path: /anything/foo/child}
+    expect:
+      outcome: match
+      route: {namespace: team1, name: svc1}
+      rule: {index: 0}
+      backend: {namespace: team1, name: svc1, port: 8000}
+      listener: {name: http}
+      chain: [infra/parent1, team1/svc1]
+  - name: via-parent2
+    request: {port: 8080, host: example.com, path: /anything/baz/child}
+    expect:
+      outcome: match
+      route: {namespace: team1, name: svc1}
+      rule: {index: 0}
+      backend: {namespace: team1, name: svc1, port: 8000}
+      listener: {name: http}
+      chain: [infra/parent2, team1/svc1]
+  - name: child-path-alone
+    request: {port: 8080, host: example.com, path: /child}
+    expect: {outcome: no-match}
+  - name: parent-prefix-only
+    request: {port: 8080, host: example.com, path: /anything/foo/other}
+    expect: {outcome: no-match}

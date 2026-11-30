@@ -1,0 +1,8 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: gw, namespace: infra}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: exact, port: 8080, protocol: HTTP, hostname: a.example.com}
+    - {name: wild, port: 8080, protocol: HTTP, hostname: "*.example.com"}

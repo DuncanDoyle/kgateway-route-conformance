@@ -1,0 +1,18 @@
+schemaVersion: v1alpha1
+name: tie-creation-time
+description: Two routes tie on every match step; the older route wins although its name sorts later.
+kgateway: {min: "2.3"}
+features: [gateway-api-core]
+resources: [gateway.yaml, routes.yaml]
+createOrder:
+  - [infra/route-b]
+  - [infra/route-a]
+requests:
+  - name: older-wins
+    request: {port: 8080, host: example.com, path: /t}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: route-b}
+      rule: {index: 0}
+      backend: {namespace: infra, name: route-b-r0, port: 8000}
+      listener: {name: http}

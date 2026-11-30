@@ -1,0 +1,77 @@
+schemaVersion: v1alpha1
+name: delegation-relative-paths
+description: Children that inherit parent matchers get their paths appended to the parent's prefix and the parent's headers, query and method merged in; one child sits under two parents.
+source: {repo: kgateway-dev/kgateway, path: pkg/kgateway/translator/gateway/testutils/inputs/delegation/relative_paths.yaml, ref: v2.5.2}
+kgateway: {min: "2.3"}
+features: [delegation, matcher-inheritance]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: example-put-exact
+    request: {port: 8080, host: example.com, method: PUT, path: /a/a/1}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-a-0, port: 8080}
+      chain: [infra/example-route, a/route-a]
+  - name: example-get-falls-to-prefix
+    request: {port: 8080, host: example.com, path: /a/a/1}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-b}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-b, port: 8090}
+      chain: [infra/example-route, a/route-b]
+  - name: example-regex
+    request: {port: 8080, host: example.com, path: /a/a/2/z}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 1}
+      backend: {namespace: a, name: svc-a-1, port: 8080}
+      chain: [infra/example-route, a/route-a]
+  - name: example-header-query
+    request: {port: 8080, host: example.com, path: "/a/a/3?queryA=valA", headers: {headerA: valA}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 2}
+      backend: {namespace: a, name: svc-a-2, port: 8080}
+      chain: [infra/example-route, a/route-a]
+  - name: example-catch-all
+    request: {port: 8080, host: example.com, path: /b}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: example-route}
+      rule: {index: 0}
+      backend: {namespace: infra, name: example-svc, port: 80}
+  - name: foo-parent-method
+    request: {port: 8080, host: foo.com, path: "/x/a/1?query1=val1", headers: {header1: val1}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-a-0, port: 8080}
+      chain: [infra/foo-route, a/route-a]
+  - name: foo-child-method-ignored
+    request: {port: 8080, host: foo.com, method: PUT, path: "/x/a/1?query1=val1", headers: {header1: val1}}
+    expect: {outcome: no-match}
+  - name: foo-merged-header-query
+    request: {port: 8080, host: foo.com, path: "/x/a/3?query1=val1&queryA=valA", headers: {header1: val1, headerA: valA}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-a}
+      rule: {index: 2}
+      backend: {namespace: a, name: svc-a-2, port: 8080}
+      chain: [infra/foo-route, a/route-a]
+  - name: foo-prefix
+    request: {port: 8080, host: foo.com, path: "/x?query1=val1", headers: {header1: val1}}
+    expect:
+      outcome: match
+      route: {namespace: a, name: route-b}
+      rule: {index: 0}
+      backend: {namespace: a, name: svc-b, port: 8090}
+      chain: [infra/foo-route, a/route-b]
+  - name: foo-parent-header-missing
+    request: {port: 8080, host: foo.com, path: "/x/a/1?query1=val1"}
+    expect: {outcome: no-match}
