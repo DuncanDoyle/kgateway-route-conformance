@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/kind"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
@@ -138,5 +141,38 @@ func TestCoverageErrors(t *testing.T) {
 		if code := realMain(context.Background(), args, &out, &errOut); code == 0 {
 			t.Errorf("%v: exit 0", args)
 		}
+	}
+}
+
+// rejectService is a kind.AdmitClient that rejects one Service on its dry run.
+type rejectService struct{ ns, name string }
+
+func (rejectService) Apply(context.Context, *unstructured.Unstructured) error { return nil }
+
+func (r rejectService) DryRunApply(_ context.Context, u *unstructured.Unstructured) error {
+	if u.GetKind() == "Service" && u.GetNamespace() == r.ns && u.GetName() == r.name {
+		return errors.New("is invalid")
+	}
+	return nil
+}
+
+// kindAdmission runs the real kind.Admit over a fake API.
+type kindAdmission struct{ api kind.AdmitClient }
+
+func (k kindAdmission) Admit(ctx context.Context, c *rc.Case) []error {
+	return kind.Admit(ctx, k.api, c)
+}
+func (kindAdmission) Close(context.Context) error { return nil }
+
+func TestAdmissionRejectsMarker(t *testing.T) {
+	old := newAdmissionCluster
+	newAdmissionCluster = func(context.Context, string, string, io.Writer, bool, versions.Pins, versions.Chart) (admissionCluster, error) {
+		return kindAdmission{rejectService{"infra", "a-short-r0"}}, nil
+	}
+	t.Cleanup(func() { newAdmissionCluster = old })
+	var out, errOut bytes.Buffer
+	code := realMain(context.Background(), []string{"admission", "-minor", "2.5", "-case", "path-longest-prefix"}, &out, &errOut)
+	if code != 1 || !strings.Contains(out.String(), "FAIL path-longest-prefix\n     derived marker: Service infra/a-short-r0: is invalid") {
+		t.Errorf("exit %d:\n%s", code, out.String())
 	}
 }

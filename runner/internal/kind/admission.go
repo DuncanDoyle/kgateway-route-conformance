@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/run"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
@@ -31,30 +34,63 @@ func (in *Installer) InstallCRDs(ctx context.Context, pins versions.Pins, crds v
 	return cl, nil
 }
 
-// Admit sends every object of c through admission. Namespaces are created for
-// real, since a dry run in a missing namespace fails; all other objects,
-// marker Services included, get a server-side dry-run apply. It returns one
-// error per rejected object.
+// AdmitClient writes objects for admission: Apply stores the object, DryRunApply
+// runs admission without storing it. Tests fake it.
+type AdmitClient interface {
+	Apply(ctx context.Context, obj *unstructured.Unstructured) error
+	DryRunApply(ctx context.Context, obj *unstructured.Unstructured) error
+}
+
+// Admit sends every object of c through admission on the cluster (see [Admit]).
 func (cl *Cluster) Admit(ctx context.Context, c *rc.Case) []error {
+	return Admit(ctx, admitClients{cl.c}, c)
+}
+
+// Admit creates all of c's Namespaces first, wherever they are in the object
+// list, since a dry run in a missing namespace fails. Every other object, marker
+// Services included, then gets a dry-run apply. It returns one error per
+// rejected object, naming its file (or "derived <origin>"), kind and name.
+func Admit(ctx context.Context, ac AdmitClient, c *rc.Case) []error {
 	var errs []error
-	for _, o := range c.Objects {
-		u, err := toUnstructured(o)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if o.Kind == "Namespace" {
-			_, err = cl.c.apply(ctx, u)
-		} else {
-			err = cl.c.dryRunApply(ctx, u)
-		}
-		if err != nil {
-			from := o.File
-			if from == "" {
-				from = "derived " + string(o.Origin)
+	for _, namespaces := range []bool{true, false} {
+		for _, o := range c.Objects {
+			if (o.Kind == "Namespace") != namespaces {
+				continue
 			}
-			errs = append(errs, fmt.Errorf("%s: %w", from, err))
+			u, err := toUnstructured(o)
+			if err == nil && namespaces {
+				err = ac.Apply(ctx, u)
+			} else if err == nil {
+				err = ac.DryRunApply(ctx, u)
+			}
+			if err != nil {
+				from := o.File
+				if from == "" {
+					from = "derived " + string(o.Origin)
+				}
+				errs = append(errs, fmt.Errorf("%s: %s %s/%s: %w", from, o.Kind, o.Namespace, o.Name, err))
+			}
 		}
 	}
 	return errs
+}
+
+// admitClients is the [AdmitClient] of a real cluster: server-side apply.
+type admitClients struct{ c *clients }
+
+func (a admitClients) Apply(ctx context.Context, obj *unstructured.Unstructured) error {
+	return a.do(ctx, obj, nil)
+}
+
+func (a admitClients) DryRunApply(ctx context.Context, obj *unstructured.Unstructured) error {
+	return a.do(ctx, obj, []string{metav1.DryRunAll})
+}
+
+func (a admitClients) do(ctx context.Context, obj *unstructured.Unstructured, dryRun []string) error {
+	ri, err := a.c.resource(obj)
+	if err != nil {
+		return err
+	}
+	_, err = ri.Apply(ctx, obj.GetName(), obj, metav1.ApplyOptions{FieldManager: fieldManager, Force: true, DryRun: dryRun})
+	return err
 }
