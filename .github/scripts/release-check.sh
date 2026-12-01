@@ -2,7 +2,7 @@
 # Release checks of design §11.4. Everything runs with GOWORK=off, so only
 # published module versions count, never the source of this checkout.
 #
-#   release-check.sh pr                 # a PR that changes runner/go.mod or go.sum
+#   release-check.sh pr <base> <head>   # any PR; checks only when it changes runner/go.mod or go.sum
 #   release-check.sh root-tag <tag>     # tag v0.y.z of the root module
 #   release-check.sh runner-tag <tag>   # tag runner/v0.y.z of the runner module
 #
@@ -22,12 +22,12 @@ required() {
   go -C "$repo/runner" mod edit -json | jq -r --arg p "$root" '.Require[]? | select(.Path == $p) | .Version'
 }
 
-# check_runner_mod fails on a replace of the root module, and on a requirement
-# that is not a release version.
+# check_runner_mod fails on any replace, since Go refuses a versioned go install
+# of a module that has one, and on a root requirement that is not a release version.
 check_runner_mod() {
   local repl v
-  repl=$(go -C "$repo/runner" mod edit -json | jq -r --arg p "$root" '.Replace[]? | select(.Old.Path == $p) | .Old.Path')
-  [ -z "$repl" ] || fail "runner/go.mod replaces $root; source builds use go.work instead"
+  repl=$(go -C "$repo/runner" mod edit -json | jq -r '[.Replace[]?.Old.Path] | join(" ")')
+  [ -z "$repl" ] || fail "runner/go.mod replaces $repl; a released runner must have no replace (source builds use go.work)"
   v=$(required)
   if [ -n "$v" ] && ! [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "runner/go.mod requires $root $v; want a release tag such as v0.1.0"
@@ -60,6 +60,13 @@ retry() {
 
 case "${1:-}" in
 pr)
+  base=${2:?base sha}
+  head=${3:?head sha}
+  # Uses the full PR diff; a workflow path filter sees only the first 300 files.
+  if ! git -C "$repo" diff --name-only "$base...$head" | grep -qxE 'runner/go\.(mod|sum)'; then
+    echo "::notice::This PR does not change runner/go.mod or runner/go.sum, so it is not a release PR. Nothing to check."
+    exit 0
+  fi
   check_runner_mod
   if [ -z "$(required)" ]; then
     echo "::notice::runner/go.mod does not require $root yet; the release PR adds it. Nothing to check."
@@ -106,6 +113,7 @@ runner-tag)
   check_runner_mod
   v=$(required)
   [ -n "$v" ] || fail "runner/go.mod at $tag does not require $root"
+  [ "$v" = "$ver" ] || fail "runner/go.mod at $tag requires $root $v, want $ver"
   check_build
   # go install resolves runner module version $ver to the tag runner/$ver.
   retry env GOBIN="$work/bin" go install "$root/runner/cmd/runner@$ver"
@@ -115,7 +123,7 @@ runner-tag)
   [ "$(corpus_of "$work/bin/runner")" = "$v" ] || fail "installed runner reports another corpus version, want $v"
   ;;
 *)
-  echo "usage: $0 pr | root-tag <tag> | runner-tag <tag>" >&2
+  echo "usage: $0 pr <base> <head> | root-tag <tag> | runner-tag <tag>" >&2
   exit 2
   ;;
 esac

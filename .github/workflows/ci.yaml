@@ -50,13 +50,31 @@ jobs:
       - run: go -C runner vet ./...
       - run: go -C runner test ./...
 
+  # The runner matrix lives in .github/runner-matrix.json, for the runner, admission
+  # and coverage jobs alike.
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cells: ${{ steps.read.outputs.cells }}
+      minors: ${{ steps.read.outputs.minors }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          echo "cells=$(jq -c . .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
+          echo "minors=$(jq -c 'map(.minor) | unique' .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
+
   admission:
+    needs: matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        minor: ["2.5"]
+        minor: ${{ fromJSON(needs.matrix.outputs.minors) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,15 +92,14 @@ jobs:
         run: '"$RUNNER_TEMP/runner" admission -minor "${{ matrix.minor }}" -workdir "$RUNNER_TEMP/admission"'
 
   runner:
+    needs: matrix
     runs-on: ubuntu-24.04
     # A full run took about 13 minutes on a laptop.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - minor: "2.5"
-            profile: default
+        include: ${{ fromJSON(needs.matrix.outputs.cells) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,9 +154,11 @@ jobs:
           pattern: report-*
           path: ${{ runner.temp }}/reports
       - run: go -C runner build -o "$RUNNER_TEMP/runner" ./cmd/runner
+      # Every matrix cell must have a report; the cells come from the same file as the runner matrix.
       - name: Rebuild coverage.yaml and compare
         run: |
-          "$RUNNER_TEMP/runner" coverage -reports "$RUNNER_TEMP/reports" -out "$RUNNER_TEMP/coverage.yaml"
+          mapfile -t expect < <(jq -r '.[] | "-expect=" + .minor + "/" + .profile' .github/runner-matrix.json)
+          "$RUNNER_TEMP/runner" coverage -reports "$RUNNER_TEMP/reports" "${expect[@]}" -out "$RUNNER_TEMP/coverage.yaml"
           if ! diff -u coverage.yaml "$RUNNER_TEMP/coverage.yaml"; then
             echo "::error file=coverage.yaml::coverage.yaml differs from what this run proved; commit the rebuilt file shown above"
             exit 1
