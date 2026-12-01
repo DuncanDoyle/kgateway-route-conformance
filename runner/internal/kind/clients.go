@@ -70,11 +70,21 @@ func (c *clients) resource(obj *unstructured.Unstructured) (dynamic.ResourceInte
 
 // apply server-side applies obj and returns the object the server stored.
 func (c *clients) apply(ctx context.Context, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	return c.applyWith(ctx, obj, metav1.ApplyOptions{FieldManager: fieldManager, Force: true})
+}
+
+// dryRunApply server-side applies obj with dry run: admission runs, nothing is stored.
+func (c *clients) dryRunApply(ctx context.Context, obj *unstructured.Unstructured) error {
+	_, err := c.applyWith(ctx, obj, metav1.ApplyOptions{FieldManager: fieldManager, Force: true, DryRun: []string{metav1.DryRunAll}})
+	return err
+}
+
+func (c *clients) applyWith(ctx context.Context, obj *unstructured.Unstructured, opts metav1.ApplyOptions) (*unstructured.Unstructured, error) {
 	ri, err := c.resource(obj)
 	if err != nil {
 		return nil, err
 	}
-	out, err := ri.Apply(ctx, obj.GetName(), obj, metav1.ApplyOptions{FieldManager: fieldManager, Force: true})
+	out, err := ri.Apply(ctx, obj.GetName(), obj, opts)
 	if err != nil {
 		return nil, fmt.Errorf("apply %s %s/%s: %w", obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
 	}

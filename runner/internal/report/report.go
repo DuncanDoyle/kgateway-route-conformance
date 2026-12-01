@@ -144,6 +144,17 @@ func Write(w io.Writer, r *Report) error {
 	return enc.Close()
 }
 
+// Read reads a report that [Write] wrote. Unknown fields are an error.
+func Read(rd io.Reader) (*Report, error) {
+	dec := yaml.NewDecoder(rd)
+	dec.KnownFields(true)
+	var r Report
+	if err := dec.Decode(&r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // ExpectedFrom converts an effective expectation.
 func ExpectedFrom(e rc.Expectation) *Expected {
 	x := &Expected{Outcome: string(e.Outcome), Listener: e.Listener, Unprovable: e.Unprovable}
