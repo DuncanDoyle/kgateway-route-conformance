@@ -1,0 +1,17 @@
+schemaVersion: v1alpha1
+name: no-listener-port
+description: A request to a port that has no listener is refused; the same request on the listener's port matches.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: closed-port
+    request: {port: 8099, host: example.com, path: /x}
+    expect: {outcome: no-listener}
+  - name: open-port
+    request: {port: 8080, host: example.com, path: /x}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: web}
+      rule: {index: 0}
+      backend: {namespace: infra, name: web-r0, port: 8000}
+      listener: {name: http}

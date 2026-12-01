@@ -1,0 +1,4 @@
+# The delegation target exists but holds no HTTPRoutes.
+apiVersion: v1
+kind: Namespace
+metadata: {name: team1}

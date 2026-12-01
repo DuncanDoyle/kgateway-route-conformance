@@ -1,0 +1,23 @@
+schemaVersion: v1alpha1
+name: path-exact-before-prefix
+description: An Exact path match wins over a PathPrefix match with the same value.
+kgateway: {min: "2.3"}
+features: [gateway-api-core]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: exact-wins
+    request: {port: 8080, host: example.com, path: /items}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-exact}
+      rule: {index: 0}
+      backend: {namespace: infra, name: b-exact-r0, port: 8000}
+      listener: {name: http}
+  - name: prefix-only
+    request: {port: 8080, host: example.com, path: /items/1}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: a-prefix}
+      rule: {index: 0}
+      backend: {namespace: infra, name: a-prefix-r0, port: 8000}
+      listener: {name: http}

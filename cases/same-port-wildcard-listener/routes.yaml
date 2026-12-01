@@ -1,0 +1,20 @@
+# The wildcard listener's route names a.example.com, which the exact listener
+# on the same port owns. kgateway leaves that host out of the route's entries.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: wild, namespace: infra}
+spec:
+  parentRefs: [{name: gw, sectionName: wild}]
+  hostnames: [a.example.com, b.example.com]
+  rules:
+    - matches: [{path: {type: Exact, value: /w}}]
+      backendRefs: [{name: wild-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: exact, namespace: infra}
+spec:
+  parentRefs: [{name: gw, sectionName: exact}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: exact-r0, port: 8000}]

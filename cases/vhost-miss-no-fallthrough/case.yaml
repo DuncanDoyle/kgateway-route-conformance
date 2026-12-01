@@ -1,0 +1,27 @@
+schemaVersion: v1alpha1
+name: vhost-miss-no-fallthrough
+description: A request whose host selects the exact listener's virtual host gets a 404 when no rule there matches; it does not fall through to the wildcard listener on the same port.
+kgateway: {min: "2.3"}
+features: [no-fallthrough]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: exact-miss
+    request: {port: 8080, host: a.example.com, path: /other}
+    expect: {outcome: no-match}
+    control: wild-live
+  - name: wild-live
+    request: {port: 8080, host: b.example.com, path: /other}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: wild}
+      rule: {index: 0}
+      backend: {namespace: infra, name: wild-r0, port: 8000}
+      listener: {name: wild}
+  - name: exact-hit
+    request: {port: 8080, host: a.example.com, path: /only-a}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: exact}
+      rule: {index: 0}
+      backend: {namespace: infra, name: exact-r0, port: 8000}
+      listener: {name: exact}

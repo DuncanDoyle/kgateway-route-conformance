@@ -1,0 +1,29 @@
+schemaVersion: v1alpha1
+name: delegation-basic
+description: A parent route delegates two path prefixes to the routes of two namespaces; each child's own match decides within its prefix.
+source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/basic.yaml, ref: v2.5.2}
+kgateway: {min: "2.3"}
+features: [delegation]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: team1
+    request: {port: 8080, host: example.com, path: /anything/team1/foo}
+    expect:
+      outcome: match
+      route: {namespace: team1, name: svc1}
+      rule: {index: 0}
+      backend: {namespace: team1, name: svc1, port: 8000}
+      listener: {name: http}
+      chain: [infra/root, team1/svc1]
+  - name: team2
+    request: {port: 8080, host: example.com, path: /anything/team2/foo}
+    expect:
+      outcome: match
+      route: {namespace: team2, name: svc2}
+      rule: {index: 0}
+      backend: {namespace: team2, name: svc2, port: 8000}
+      listener: {name: http}
+      chain: [infra/root, team2/svc2]
+  - name: team2-exact-miss
+    request: {port: 8080, host: example.com, path: /anything/team2/foo/bar}
+    expect: {outcome: no-match}

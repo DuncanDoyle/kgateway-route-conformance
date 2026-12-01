@@ -47,7 +47,7 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 
 | Item | Done when |
 |---|---|
-| The 13 Phase 1 cases of design §12 | Each validates in the loader and passes admission on the v2.5.2 CRDs |
+| The 14 Phase 1 cases of design §12 | Each validates in the loader and passes admission on the v2.5.2 CRDs |
 | Adapted kgateway files: own Gateway, `parentRefs` rewritten, markers, `source`, header comment | Checked in review |
 | `delegation-unresolved-child`: the inferred `replaced` outcome | Proven on kind, or the expectation changed with runner evidence and a reason |
 | Every case run on v2.5.2 | All pass, or a mismatch is investigated; an expectation changes only with runner evidence (§11.2) |
@@ -74,6 +74,6 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 |---|---|
 | An "(inferred)" runner fact does not hold on v2.5.2 | Step 1.2 checks them first; a failure changes the design via `decisions.md` |
 | The stale-RDS test cannot be built on kind | Resolved in step 1.2: kindnet enforces NetworkPolicy on new connections only, so the fixture restarts the controller (D-030) |
-| Proxy startup per case makes CI slow | Measure in step 1.3; above 30 minutes, propose a shared Gateway per batch as a design change |
+| Proxy startup per case makes CI slow | Measured in step 1.3: 706 s for 13 cases (about 50 s per case, mostly proxy startup and the gate). Phase 2's ~32 cases would take about 28 minutes per (minor, profile), close to the 30-minute limit: Phase 2 design decides on a shared Gateway per batch or parallel jobs. |
 | Equal timestamps are hard to get | Not needed in Phase 1 cases; Phase 2 `tie-namespace-name` retries, then `setup-failed` |
 | Module path changes on upstream adoption | Accepted (D-026); a move is a new major path |

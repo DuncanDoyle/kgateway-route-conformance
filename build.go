@@ -49,8 +49,16 @@ var namedProfiles = map[string]map[string]string{
 	"weighted": {"KGW_WEIGHTED_ROUTE_PRECEDENCE": "true"},
 }
 
-// reservedPathPrefixes are answered by the echo image itself.
-var reservedPathPrefixes = []string{"/health", "/status/", "/ws"}
+// reservedPathPrefixes are answered by the echo image itself (echo-basic v0.1.0).
+var reservedPathPrefixes = []string{"/health", "/status/", "/retry/", "/ws"}
+
+// echoPath returns the path the echo's router sees: it replaces "//" with "/".
+func echoPath(p string) string {
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	return p
+}
 
 // maxMarkersPerNamespace caps the echo containers of one Pod (design §6.2).
 const maxMarkersPerNamespace = 30
@@ -390,8 +398,10 @@ func (b *builder) buildRequests() {
 		if gw != nil {
 			req.Gateway = gw.obj.ref
 		}
+		ep, _, _ := strings.Cut(echoPath(q.Path), "?")
 		for _, p := range reservedPathPrefixes {
-			if strings.HasPrefix(q.Path, p) {
+			// A bare subtree root ("/status") gets a redirect to "/status/" from the echo.
+			if strings.HasPrefix(ep, p) || ep == strings.TrimSuffix(p, "/") {
 				b.errs.add(10, field+".request.path", fmt.Sprintf("paths starting with %s are answered by the echo image", p))
 			}
 		}

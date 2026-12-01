@@ -14,7 +14,7 @@ A neutral, versioned set of request-level cases that states how kgateway compose
 **Status:** Design revised after the cross-model review; awaiting owner approval
 **Docs:** `docs/phases/phase-1/`
 
-The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 13 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
+The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 14 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
 
 ### Phase 2 — All supported minors and the full seed corpus
 **Status:** Not started

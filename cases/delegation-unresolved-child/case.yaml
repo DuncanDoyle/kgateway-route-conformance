@@ -1,0 +1,21 @@
+schemaVersion: v1alpha1
+name: delegation-unresolved-child
+description: A rule that delegates to a namespace with no routes is replaced with kgateway's 500 response, while a forwarding rule in the same parent still serves.
+kgateway: {min: "2.3"}
+features: [delegation, replacement]
+resources: [namespace.yaml, gateway.yaml, routes.yaml]
+requests:
+  - name: unresolved
+    request: {port: 8080, host: example.com, path: /anything/team1/foo}
+    expect:
+      outcome: replaced
+      route: {namespace: infra, name: root}
+      rule: {index: 0}
+  - name: forwarding
+    request: {port: 8080, host: example.com, path: /anything/other}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: root}
+      rule: {index: 1}
+      backend: {namespace: infra, name: other, port: 8000}
+      listener: {name: http}

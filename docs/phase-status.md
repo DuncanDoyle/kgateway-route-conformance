@@ -3,10 +3,10 @@
 ## Phase
 Phase: 1 — Schema, loader, runner and first cases on one minor
 Base: ca95d5b50ffceac23a54ad4cb3abf35ef64797ea
-Author: anthropic (claude-opus-5-5) for the design, plan, step 1.1 and step 1.2 code
+Author: anthropic (claude-opus-5-5) for the design, plan and code of steps 1.1–1.3
 Advisory: none
 Docs: docs/phases/phase-1/
-Status: design and plan approved (2026-11-29). Step 1.1 merged (#3). Step 1.2 done, PR for owner review.
+Status: design and plan approved (2026-11-29). Steps 1.1 (#3) and 1.2 (#4) merged. Step 1.3 done, PR for owner review.
 
 ### Queue
 - [x] Q1 Cross-model review of design + plan → `docs/phases/phase-1/reviews/design-codex.md`, triaged (12 accepted)
@@ -14,8 +14,9 @@ Status: design and plan approved (2026-11-29). Step 1.1 merged (#3). Step 1.2 do
 - [x] Q3 Plan step 1.1 — schema and loader (reviews 1.1-codex, -r2, -r3; D-028, D-029)
 - [x] Q3a Owner reviews and merges the step 1.1 PR (#3, 2026-11-30)
 - [x] Q4 Plan step 1.2 — runner (reviews 1.2-codex, -r2, -r3; D-030, D-031)
-- [ ] Q4a Owner reviews and merges the step 1.2 PR ← CURRENT
-- [ ] Q5 Plan step 1.3 — 13 seed cases on v2.5.2
+- [x] Q4a Owner reviews and merges the step 1.2 PR (#4, 2026-11-30)
+- [x] Q5 Plan step 1.3 — 14 seed cases on v2.5.2 (review 1.3-codex; D-032)
+- [ ] Q5a Owner reviews and merges the step 1.3 PR ← CURRENT
 - [ ] Q6 Plan step 1.4 — CI, docs and tags `v0.1.0` / `runner/v0.1.0`
 
 ### Exit gates
@@ -39,6 +40,7 @@ Consumers: proposed edge "kgateway-route-conformance" (consumers: Snellius route
 - Capture bundle for config viewers (contract in design §9.7) — Phase 2.
 - Multiple delegation backendRefs on one rule (D-025) — Phase 2.
 - Capture bundle must use the gate-validated snapshot of the serving Pod, not a fresh read (reviews/1.2-codex.md #14) — Phase 2.
+- Capture contract must say how passing requests without a marker (replaced, no-match, no-listener) are recorded (reviews/1.3-codex.md #4) — Phase 2.
 
 ## Open questions for the owner
 None open. Answers recorded in D-027; design and plan approved 2026-11-29.

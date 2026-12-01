@@ -1,0 +1,69 @@
+# Each pair has the same path. The less specific route is applied first and its
+# name sorts first, so only the method, header count or query count decides.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: a-any-method, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: Exact, value: /m}}]
+      backendRefs: [{name: a-any-method-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: b-post, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: Exact, value: /m}, method: POST}]
+      backendRefs: [{name: b-post-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: a-one-header, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /h}
+          headers: [{name: x-a, value: "1"}]
+      backendRefs: [{name: a-one-header-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: b-two-headers, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /h}
+          headers: [{name: x-a, value: "1"}, {name: x-b, value: "1"}]
+      backendRefs: [{name: b-two-headers-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: a-one-query, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /q}
+          queryParams: [{name: a, value: "1"}]
+      backendRefs: [{name: a-one-query-r0, port: 8000}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: b-two-queries, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /q}
+          queryParams: [{name: a, value: "1"}, {name: b, value: "1"}]
+      backendRefs: [{name: b-two-queries-r0, port: 8000}]

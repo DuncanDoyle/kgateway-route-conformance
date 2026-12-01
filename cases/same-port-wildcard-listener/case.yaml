@@ -1,0 +1,22 @@
+schemaVersion: v1alpha1
+name: same-port-wildcard-listener
+description: On one port, a host belongs to the most specific listener; a wildcard listener's route that names the exact listener's host does not compete there, although its rule is more specific.
+kgateway: {min: "2.4"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: exact-host-owned
+    request: {port: 8080, host: a.example.com, path: /w}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: exact}
+      rule: {index: 0}
+      backend: {namespace: infra, name: exact-r0, port: 8000}
+      listener: {name: exact}
+  - name: wild-live
+    request: {port: 8080, host: b.example.com, path: /w}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: wild}
+      rule: {index: 0}
+      backend: {namespace: infra, name: wild-r0, port: 8000}
+      listener: {name: wild}

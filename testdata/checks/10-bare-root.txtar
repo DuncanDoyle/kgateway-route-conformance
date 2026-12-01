@@ -1,0 +1,12 @@
+Check 10: the echo redirects a bare subtree root such as /status to /status/.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: A request to the echo image's status path.
+kgateway: {min: "2.3"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: status
+    request: {port: 8080, host: example.com, path: "/status?x=1"}
+    expect: {outcome: no-match}

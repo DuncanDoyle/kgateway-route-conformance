@@ -1,3 +1,31 @@
 # Verified coverage: per case, the kgateway patches and profiles on which every
 # request passed. CI rebuilds this file from the runner reports; do not edit it by hand.
-cases: {}
+cases:
+  delegated-vs-standalone-tie:
+    - {patch: v2.5.2, profile: default}
+  delegated-vs-standalone-tie-flip:
+    - {patch: v2.5.2, profile: default}
+  delegation-basic:
+    - {patch: v2.5.2, profile: default}
+  delegation-matcher-inheritance:
+    - {patch: v2.5.2, profile: default}
+  delegation-relative-paths:
+    - {patch: v2.5.2, profile: default}
+  delegation-unresolved-child:
+    - {patch: v2.5.2, profile: default}
+  method-header-query-counts:
+    - {patch: v2.5.2, profile: default}
+  no-listener-port:
+    - {patch: v2.5.2, profile: default}
+  path-exact-before-prefix:
+    - {patch: v2.5.2, profile: default}
+  path-longest-prefix:
+    - {patch: v2.5.2, profile: default}
+  same-port-wildcard-listener:
+    - {patch: v2.5.2, profile: default}
+  tie-creation-time:
+    - {patch: v2.5.2, profile: default}
+  tie-creation-time-flip:
+    - {patch: v2.5.2, profile: default}
+  vhost-miss-no-fallthrough:
+    - {patch: v2.5.2, profile: default}

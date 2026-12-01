@@ -1,0 +1,23 @@
+schemaVersion: v1alpha1
+name: path-longest-prefix
+description: Of two matching PathPrefix rules, the longer prefix wins.
+kgateway: {min: "2.3"}
+features: [gateway-api-core]
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: longer-wins
+    request: {port: 8080, host: example.com, path: /api/v1/users}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: b-long}
+      rule: {index: 0}
+      backend: {namespace: infra, name: b-long-r0, port: 8000}
+      listener: {name: http}
+  - name: short-only
+    request: {port: 8080, host: example.com, path: /api/v2/users}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: a-short}
+      rule: {index: 0}
+      backend: {namespace: infra, name: a-short-r0, port: 8000}
+      listener: {name: http}
