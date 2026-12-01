@@ -7,7 +7,7 @@ The design of the case format, the runner and the release flow is in [`docs/phas
 1. Make a directory `cases/<name>/` with `case.yaml` and the Kubernetes files it lists (format: `schema/v1alpha1/case.schema.json`, §4).
 2. Give every forwarding rule its own backend Service. The loader turns these Services into markers, and the runner serves each one from an echo Pod (§6).
 3. Run the loader tests and `runner admission` (below), then run the case on kind with `runner run -case <name>`.
-4. Add the case to `coverage.yaml` only from a passing runner report: `runner coverage` rebuilds the file, and CI fails if it differs.
+4. Add the case to `coverage.yaml` only from a passing runner report of the same commit: `runner coverage` rebuilds the file, and CI fails if it differs. A report from another corpus (its `corpusDigest` differs) is rejected.
 
 Rules a case must follow:
 
@@ -53,8 +53,8 @@ bin/runner admission -minor 2.5 -workdir "$PWD/bin/work"
 mkdir -p bin/reports
 bin/runner run -minor 2.5 -profile default -out bin/reports/report-2.5-default.yaml -workdir "$PWD/bin/work"
 
-# Rebuild coverage.yaml from a directory of reports.
-bin/runner coverage -reports bin/reports -out coverage.yaml
+# Rebuild coverage.yaml from a directory of reports of this commit.
+bin/runner coverage -reports bin/reports -expect 2.5/default -out coverage.yaml
 ```
 
 ## Releases
@@ -62,7 +62,7 @@ bin/runner coverage -reports bin/reports -out coverage.yaml
 The root module and the runner module are tagged separately (§11.4). A tag is made only on a commit where every workflow passed, and the owner approves each tag.
 
 1. Tag the root module `v0.y.z`. `release-check` loads the cases from a clean module that imports the tag.
-2. Open the release PR: set `runner/go.mod` to require root `v0.y.z`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`; `release-check` runs on it with `GOWORK=off` and checks that the runner built from its own `go.mod` reports corpus `v0.y.z`.
+2. Open the release PR: set `runner/go.mod` to require root `v0.y.z`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`. `release-check` runs on every PR, and finds release PRs from the full PR diff. On a release PR it builds the runner from its own `go.mod` with `GOWORK=off` and checks that it reports corpus `v0.y.z`.
 3. After the merge, tag `runner/v0.y.z` on the merged commit. `release-check` installs `github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` and checks the versions it reports.
 
-`runner/go.mod` never has a `replace` for the root module; source builds use `go.work`. The checks are in `.github/scripts/release-check.sh`.
+`runner/go.mod` never has a `replace`, for any module: Go refuses `go install` of a tagged module with one. Source builds use `go.work`. `runner/v0.y.z` must require root `v0.y.z`. The CI matrix of (minor, profile) cells is `.github/runner-matrix.json`. The checks are in `.github/scripts/release-check.sh`.
