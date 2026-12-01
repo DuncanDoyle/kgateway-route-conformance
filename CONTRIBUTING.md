@@ -1,0 +1,68 @@
+# Contributing
+
+The design of the case format, the runner and the release flow is in [`docs/phases/phase-1/design.md`](docs/phases/phase-1/design.md). Section numbers below point there.
+
+## Add a case
+
+1. Make a directory `cases/<name>/` with `case.yaml` and the Kubernetes files it lists (format: `schema/v1alpha1/case.schema.json`, §4).
+2. Give every forwarding rule its own backend Service. The loader turns these Services into markers, and the runner serves each one from an echo Pod (§6).
+3. Run the loader tests and `runner admission` (below), then run the case on kind with `runner run -case <name>`.
+4. Add the case to `coverage.yaml` only from a passing runner report: `runner coverage` rebuilds the file, and CI fails if it differs.
+
+Rules a case must follow:
+
+- **The last write must change the route config of a port the case sends to.** The runner writes the HTTPRoutes last and waits until the proxy serves a new route config for a sent-to port (§9.4 step 4). A last write that changes none of them makes the gate time out. A case must also not end with a write that restores an earlier config.
+- **Do not send to the echo's own paths.** echo-basic v0.1.0 answers `/health`, `/status/`, `/retry/` and `/ws` itself, also after `//` is collapsed to `/`, and redirects `/status` and `/retry`. The loader rejects these paths (§4.5 check 10).
+- Set `gateway-api-core` only when a spec-only predictor must give the same answer (§4.1).
+
+## Adapt a kgateway test file
+
+Keep the routes and matches as they are. Point each forwarding rule at its own marker Service. Define the case's own Gateway with `gatewayClassName: kgateway` and rewrite `parentRefs` to it. Record `source` with the kgateway tag, and keep a header comment that names the source file and tag. The case must pass admission (§12, "Adapting a kgateway file").
+
+## Change an expectation
+
+A change needs a reason and a runner report from the pinned release that shows the new result. List it in `CHANGELOG.md` with the case, request, minors, old and new result, reason and CI run (§11.2). Expectations are never edited to make a consumer pass. The owner reviews every change to `cases/`, `schema/` and `coverage.yaml` (`.github/CODEOWNERS`).
+
+## Run the tests
+
+```bash
+# Loader (root module). Go 1.24 is enough with GOWORK=off.
+GOWORK=off go test ./...
+GOWORK=off go vet ./...
+
+# Runner unit tests (Go 1.26; go.work joins the root module).
+go -C runner test ./...
+go -C runner vet ./...
+
+# Runner kind end-to-end tests: need docker, kind and helm, and take several minutes.
+# KRC_E2E_WORKDIR keeps the kubeconfig and reports; KRC_E2E_KEEP=1 keeps the cluster.
+KRC_E2E=1 go -C runner test ./internal/kind/ -run TestKindE2E -timeout 30m
+```
+
+## Run the runner locally
+
+The runner needs docker, kind (the version in `runner/versions/<minor>.yaml`) and helm. It creates its own kind cluster with its own kubeconfig file in `-workdir`, and deletes the cluster at the end. `bin/` is ignored by git.
+
+```bash
+go -C runner build -o "$PWD/bin/runner" ./cmd/runner
+
+# Every case in range through a server-side dry run on the pinned CRDs (about 30 s).
+bin/runner admission -minor 2.5 -workdir "$PWD/bin/work"
+
+# All cases on kind for one minor and profile (about 13 minutes); writes a report.
+mkdir -p bin/reports
+bin/runner run -minor 2.5 -profile default -out bin/reports/report-2.5-default.yaml -workdir "$PWD/bin/work"
+
+# Rebuild coverage.yaml from a directory of reports.
+bin/runner coverage -reports bin/reports -out coverage.yaml
+```
+
+## Releases
+
+The root module and the runner module are tagged separately (§11.4). A tag is made only on a commit where every workflow passed, and the owner approves each tag.
+
+1. Tag the root module `v0.y.z`. `release-check` loads the cases from a clean module that imports the tag.
+2. Open the release PR: set `runner/go.mod` to require root `v0.y.z`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`; `release-check` runs on it with `GOWORK=off` and checks that the runner built from its own `go.mod` reports corpus `v0.y.z`.
+3. After the merge, tag `runner/v0.y.z` on the merged commit. `release-check` installs `github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` and checks the versions it reports.
+
+`runner/go.mod` never has a `replace` for the root module; source builds use `go.work`. The checks are in `.github/scripts/release-check.sh`.

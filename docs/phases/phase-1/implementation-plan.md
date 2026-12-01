@@ -53,14 +53,15 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 | Every case run on v2.5.2 | All pass, or a mismatch is investigated; an expectation changes only with runner evidence (§11.2) |
 | `coverage.yaml` built from the run | Lists each case for v2.5.2, default profile |
 
-## Step 1.4 — CI, docs and first tag
+## Step 1.4 — CI, docs, PR #5 follow-ups and first tag
 
 | Item | Done when |
 |---|---|
-| Workflows `loader`, `admission (2.5)`, `runner-unit`, `runner (2.5, default)`, `coverage`, `release-check` (§10); actions pinned by SHA | Green on the PR |
+| Workflows `loader`, `admission (2.5)`, `runner-unit`, `runner (2.5, default)`, `coverage`, `release-check` (§10); actions pinned by SHA. New runner commands `admission` and `coverage` back the two jobs (D-033). | Green on the PR |
+| PR #5 follow-ups (D-033): `listener-isolation` tag, `gateway-api-core` wording, known gaps, tie pair descriptions | Done |
 | `CHANGELOG.md`, `CODEOWNERS` (`cases/`, `schema/`, `coverage.yaml`), short `CONTRIBUTING.md` (add a case, adapt a kgateway file, change an expectation) | Present |
 | README: status and what `v0.1.0` covers (2.5 only) | Updated |
-| Release flow of design §11.4: root `v0.1.0`, release PR for the runner's requirement, `runner/v0.1.0`, tag checks with `GOWORK=off` | All checks green; the owner approves each tag |
+| Release flow of design §11.4: root `v0.1.0`, release PR for the runner's requirement, `runner/v0.1.0`, tag checks with `GOWORK=off`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`. | All checks green; the owner approves each tag |
 
 ## Phase close
 

@@ -26,9 +26,19 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 
 ## Status
 
-**Design.** Phase 1 design and plan are reviewed and revised, and wait for approval. The first tag will cover kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. There is no code yet. See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/phase-status.md`](docs/phase-status.md).
+**Phase 1, step 1.4 (CI and first tag).** The schema, the loader, the runner and 14 seed cases are in place, and all cases pass on kgateway v2.5.2. The first tag, `v0.1.0`, covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. See [`docs/roadmap.md`](docs/roadmap.md), [`docs/phase-status.md`](docs/phase-status.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
-## Layout (planned)
+## Using the cases
+
+Go consumers add the loader as a dependency and load the cases proven on a minor:
+
+```bash
+go get github.com/DuncanDoyle/kgateway-route-conformance@v0.1.0
+```
+
+Non-Go consumers read `cases/`, `schema/` and `coverage.yaml` at the tag. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Layout
 
 | Path | What |
 |---|---|
@@ -39,13 +49,13 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 | `runner/` | Reference runner (separate Go module): applies a case on kind, sends the requests, checks the result |
 | `docs/` | Roadmap, decisions, phase designs and plans |
 
-## Supported kgateway versions (planned)
+## Supported kgateway versions
 
-| Minor | Pinned patch | Gateway API CRDs |
-|---|---|---|
-| 2.3 | v2.3.11 | v1.5.1 |
-| 2.4 | v2.4.8 | v1.6.1 |
-| 2.5 | v2.5.2 | v1.7.0 |
+| Minor | Pinned patch | Gateway API CRDs | Status |
+|---|---|---|---|
+| 2.3 | v2.3.11 | v1.5.1 | Planned (Phase 2) |
+| 2.4 | v2.4.8 | v1.6.1 | Planned (Phase 2) |
+| 2.5 | v2.5.2 | v1.7.0 | Proven, default profile |
 
 ## Development notes
 

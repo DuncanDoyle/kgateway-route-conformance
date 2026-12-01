@@ -1,0 +1,4 @@
+# The owner reviews every change to the cases, the schema and the coverage (design §11.2).
+/cases/ @DuncanDoyle
+/schema/ @DuncanDoyle
+/coverage.yaml @DuncanDoyle

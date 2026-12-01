@@ -6,7 +6,7 @@ Base: ca95d5b50ffceac23a54ad4cb3abf35ef64797ea
 Author: anthropic (claude-opus-5-5) for the design, plan and code of steps 1.1–1.3
 Advisory: none
 Docs: docs/phases/phase-1/
-Status: design and plan approved (2026-11-29). Steps 1.1 (#3) and 1.2 (#4) merged. Step 1.3 done, PR for owner review.
+Status: design and plan approved (2026-11-29). Steps 1.1 (#3), 1.2 (#4) and 1.3 (#5) merged. Step 1.4 in progress on branch `duncandoyle/ciRelease`.
 
 ### Queue
 - [x] Q1 Cross-model review of design + plan → `docs/phases/phase-1/reviews/design-codex.md`, triaged (12 accepted)
@@ -16,8 +16,8 @@ Status: design and plan approved (2026-11-29). Steps 1.1 (#3) and 1.2 (#4) merge
 - [x] Q4 Plan step 1.2 — runner (reviews 1.2-codex, -r2, -r3; D-030, D-031)
 - [x] Q4a Owner reviews and merges the step 1.2 PR (#4, 2026-11-30)
 - [x] Q5 Plan step 1.3 — 14 seed cases on v2.5.2 (review 1.3-codex; D-032)
-- [ ] Q5a Owner reviews and merges the step 1.3 PR ← CURRENT
-- [ ] Q6 Plan step 1.4 — CI, docs and tags `v0.1.0` / `runner/v0.1.0`
+- [x] Q5a Owner reviews and merges the step 1.3 PR (#5, 2026-12-01)
+- [ ] Q6 Plan step 1.4 — CI, docs, PR #5 follow-ups (D-033) and tags `v0.1.0` / `runner/v0.1.0` ← CURRENT
 
 ### Exit gates
 - [ ] tests/vet pass (observed)
