@@ -8,6 +8,8 @@ charts:
 gatewayAPI:
   version: v1.7.0
   manifest: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+# The loader's reserved paths (check 10) follow this image: a new echo image
+# means checking that list again.
 echo: registry.k8s.io/gateway-api/conformance/echo-basic:v0.1.0@sha256:640d843263062f4391ecd74effd68673a69800852eb4ff31b8452a3301eae83b
 kind:
   version: v0.33.0

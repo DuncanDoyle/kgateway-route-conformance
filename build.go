@@ -50,6 +50,7 @@ var namedProfiles = map[string]map[string]string{
 }
 
 // reservedPathPrefixes are answered by the echo image itself (echo-basic v0.1.0).
+// A new echo image in the runner's version files means checking this list again.
 var reservedPathPrefixes = []string{"/health", "/status/", "/retry/", "/ws"}
 
 // echoPath returns the path the echo's router sees: it replaces "//" with "/".

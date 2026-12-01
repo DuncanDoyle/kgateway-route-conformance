@@ -1,6 +1,6 @@
 schemaVersion: v1alpha1
 name: delegated-vs-standalone-tie
-description: A delegated entry and a standalone entry tie on every match step; the tie falls to the age of the delegated entry's root route, not the child's age or the root's name.
+description: A delegated entry and a standalone entry tie on every match step; the tie falls to the age of the delegated entry's root route. With delegated-vs-standalone-tie-flip, this pair pins that the root's age counts, not the child's age and not the name.
 kgateway: {min: "2.3"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]

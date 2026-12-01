@@ -1,6 +1,6 @@
 schemaVersion: v1alpha1
 name: delegated-vs-standalone-tie-flip
-description: The routes of delegated-vs-standalone-tie with the root and standalone ages reversed; the standalone entry is now older and wins.
+description: The routes of delegated-vs-standalone-tie with the root and standalone ages reversed; the standalone entry is now older and wins. With delegated-vs-standalone-tie, this pair pins that the root's age counts, not the child's age and not the name.
 kgateway: {min: "2.3"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]
