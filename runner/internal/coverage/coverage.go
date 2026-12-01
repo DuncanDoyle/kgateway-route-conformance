@@ -1,6 +1,7 @@
 // Package coverage rebuilds coverage.yaml from runner reports (design §11.3).
-// A case is proven on a (patch, profile) when every entry for it in the
-// reports of that patch and profile passed or was unprovable-declared.
+// A case is proven on a (patch, profile) when every request the corpus defines
+// for that minor has exactly one result in the reports of that patch and
+// profile, and every result passed or was unprovable-declared.
 package coverage
 
 import (
@@ -12,7 +13,9 @@ import (
 	"strconv"
 	"strings"
 
+	rc "github.com/DuncanDoyle/kgateway-route-conformance"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
 
 // header is the comment at the top of coverage.yaml.
@@ -27,36 +30,79 @@ type Verification struct {
 	Patch, Profile string
 }
 
+// Cell is one (minor, profile) of the CI matrix, written "2.5/default".
+type Cell struct {
+	Minor, Profile string
+}
+
+func (c Cell) String() string { return c.Minor + "/" + c.Profile }
+
+// ParseCell parses "minor/profile".
+func ParseCell(s string) (Cell, error) {
+	m, p, ok := strings.Cut(s, "/")
+	if !ok || m == "" || p == "" {
+		return Cell{}, fmt.Errorf("want minor/profile such as 2.5/default, got %q", s)
+	}
+	return Cell{m, p}, nil
+}
+
 // Build returns, per case, the patches and profiles on which it was proven.
-// Reports from overridden charts are an error: they do not prove the pinned patch.
-func Build(reports []*report.Report) (map[string][]Verification, error) {
+// Every report must come from corpus (same digest), the pinned patch of its
+// minor and the pinned charts. When expect is not empty, the reports must
+// cover exactly those cells.
+func Build(corpus *rc.Corpus, reports []*report.Report, expect []Cell) (map[string][]Verification, error) {
 	type key struct {
 		name string
 		v    Verification
 	}
-	proven := map[key]bool{}
+	// counts holds the results per request; bad marks a key with any result that is not a pass.
+	counts := map[key]map[string]int{}
+	bad := map[key]bool{}
+	minorOf := map[Verification]string{}
+	seen := map[Cell]bool{}
 	for i, r := range reports {
 		h := r.Header
-		if h.ChartOverrides {
-			return nil, fmt.Errorf("report %d: ran with chart overrides; coverage counts pinned charts only", i)
-		}
-		if !patchPattern.MatchString(h.Kgateway) || h.Profile == "" {
-			return nil, fmt.Errorf("report %d: want a patch like v2.5.2 and a profile, got %q and %q", i, h.Kgateway, h.Profile)
+		if err := checkHeader(corpus, h); err != nil {
+			return nil, fmt.Errorf("report %d: %w", i, err)
 		}
 		v := Verification{Patch: h.Kgateway, Profile: h.Profile}
+		minorOf[v] = h.Minor
+		seen[Cell{h.Minor, h.Profile}] = true
 		for _, e := range r.Requests {
-			k := key{e.Case, v}
-			ok := e.Result == report.Pass || e.Result == report.UnprovableDeclared
-			// One entry that is not a pass removes the case, also across reruns.
-			if prev, seen := proven[k]; seen {
-				ok = ok && prev
+			c, ok := corpus.Case(e.Case)
+			if !ok {
+				return nil, fmt.Errorf("report %d: case %s is not in the corpus", i, e.Case)
 			}
-			proven[k] = ok
+			if e.Request != "" && !slices.ContainsFunc(c.Requests, func(q *rc.Request) bool { return q.Name == e.Request }) {
+				return nil, fmt.Errorf("report %d: case %s has no request %s", i, e.Case, e.Request)
+			}
+			k := key{e.Case, v}
+			if counts[k] == nil {
+				counts[k] = map[string]int{}
+			}
+			counts[k][e.Request]++
+			// A case-level entry (no request) means the case was skipped or not set up.
+			if e.Request == "" || (e.Result != report.Pass && e.Result != report.UnprovableDeclared) {
+				bad[k] = true
+			}
+		}
+	}
+	if len(expect) > 0 {
+		for _, c := range expect {
+			if !seen[c] {
+				return nil, fmt.Errorf("no report for matrix cell %s", c)
+			}
+		}
+		for c := range seen {
+			if !slices.Contains(expect, c) {
+				return nil, fmt.Errorf("report for %s, which is not a matrix cell", c)
+			}
 		}
 	}
 	out := map[string][]Verification{}
-	for k, ok := range proven {
-		if ok {
+	for k, n := range counts {
+		c, _ := corpus.Case(k.name)
+		if !bad[k] && complete(c, minorOf[k.v], n) {
 			out[k.name] = append(out[k.name], k.v)
 		}
 	}
@@ -64,6 +110,47 @@ func Build(reports []*report.Report) (map[string][]Verification, error) {
 		slices.SortFunc(vs, compare)
 	}
 	return out, nil
+}
+
+// checkHeader checks that a report comes from corpus, the pinned patch and the pinned charts.
+func checkHeader(corpus *rc.Corpus, h report.Header) error {
+	if h.ChartOverrides {
+		return fmt.Errorf("ran with chart overrides; coverage counts pinned charts only")
+	}
+	if !patchPattern.MatchString(h.Kgateway) || h.Profile == "" {
+		return fmt.Errorf("want a patch like v2.5.2 and a profile, got %q and %q", h.Kgateway, h.Profile)
+	}
+	pins, err := versions.For(h.Minor)
+	if err != nil {
+		return err
+	}
+	if h.Kgateway != pins.Kgateway {
+		return fmt.Errorf("ran kgateway %s, but %s is pinned for %s", h.Kgateway, pins.Kgateway, h.Minor)
+	}
+	want, err := report.CorpusDigest(corpus, h.Minor)
+	if err != nil {
+		return err
+	}
+	if h.CorpusDigest != want {
+		return fmt.Errorf("ran another corpus (corpus %s, digest %q, want %s)", h.CorpusVersion, h.CorpusDigest, want)
+	}
+	return nil
+}
+
+// complete reports whether every request of c that applies to minor has
+// exactly one result, and no other request has one.
+func complete(c *rc.Case, minor string, counts map[string]int) bool {
+	n := 0
+	for _, r := range c.Requests {
+		if _, ok := r.Expectation(minor); !ok {
+			continue
+		}
+		if counts[r.Name] != 1 {
+			return false
+		}
+		n++
+	}
+	return n > 0 && n == len(counts)
 }
 
 // Write writes cov in the format of the committed coverage.yaml.

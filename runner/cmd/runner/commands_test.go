@@ -105,9 +105,18 @@ func writeTestReport(t *testing.T, path string, r *report.Report) {
 
 func TestCoverage(t *testing.T) {
 	dir := t.TempDir()
-	r := &report.Report{Header: report.Header{Kgateway: "v2.5.2", Profile: "default", Minor: "2.5"}}
-	r.Add(report.Entry{Case: "b-case", Request: "x", Minor: "2.5", Result: report.Pass})
-	r.Add(report.Entry{Case: "a-case", Request: "x", Minor: "2.5", Result: report.SetupFailed})
+	corpus, err := rc.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, err := report.CorpusDigest(corpus, "2.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &report.Report{Header: report.Header{Kgateway: "v2.5.2", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
+	r.Add(report.Entry{Case: "path-longest-prefix", Request: "longer-wins", Minor: "2.5", Result: report.Pass})
+	r.Add(report.Entry{Case: "path-longest-prefix", Request: "short-only", Minor: "2.5", Result: report.Pass})
+	r.Add(report.Entry{Case: "path-exact-before-prefix", Request: "exact-wins", Minor: "2.5", Result: report.SetupFailed})
 	// download-artifact puts each artifact in its own directory.
 	writeTestReport(t, filepath.Join(dir, "report-2.5-default", "report.yaml"), r)
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("not a report"), 0o644); err != nil {
@@ -115,14 +124,17 @@ func TestCoverage(t *testing.T) {
 	}
 	outFile := filepath.Join(t.TempDir(), "coverage.yaml")
 	var out, errOut bytes.Buffer
-	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-out", outFile}, &out, &errOut); code != 0 {
+	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-expect", "2.5/weighted", "-out", outFile}, &out, &errOut); code != 1 {
+		t.Errorf("missing matrix cell: exit %d", code)
+	}
+	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-expect", "2.5/default", "-out", outFile}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	got, err := os.ReadFile(outFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(got), "cases:\n  b-case:\n    - {patch: v2.5.2, profile: default}\n") {
+	if !strings.HasSuffix(string(got), "cases:\n  path-longest-prefix:\n    - {patch: v2.5.2, profile: default}\n") {
 		t.Errorf("got\n%s", got)
 	}
 }

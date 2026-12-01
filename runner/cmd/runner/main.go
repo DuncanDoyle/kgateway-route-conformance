@@ -6,7 +6,7 @@
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
 //	runner admission -minor 2.5 [-case a,b] [-chart-crds ref@version]
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
-//	runner coverage -reports dir [-out coverage.yaml]
+//	runner coverage -reports dir [-expect 2.5/default ...] [-out coverage.yaml]
 //
 // "run" creates a kind cluster for the minor with its own kubeconfig file in
 // the work directory, runs the cases and deletes the cluster.
@@ -111,11 +111,17 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	digest, err := report.CorpusDigest(corpus, *minor)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
 	e := &run.Engine{
 		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
 		Installer:      newInstaller(*work, *name, stderr, *keep),
 		DiagnosticsDir: *diag,
-		Header:         report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
+		Header: report.Header{CorpusVersion: report.CorpusVersion(bi), CorpusDigest: digest,
+			RunnerVersion: report.RunnerVersion(bi)},
 	}
 	if *cases != "" {
 		e.Cases = strings.Split(*cases, ",")

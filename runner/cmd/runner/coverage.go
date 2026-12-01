@@ -11,16 +11,24 @@ import (
 	"path/filepath"
 	"strings"
 
+	rc "github.com/DuncanDoyle/kgateway-route-conformance"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/coverage"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 )
 
 // coverageCmd rebuilds coverage.yaml from every .yaml report under a directory.
+// Each -expect cell must have a report, and no report may be outside them.
 func coverageCmd(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("coverage", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	dir := fl.String("reports", "", "directory with the runner reports (*.yaml, searched recursively; required)")
 	out := fl.String("out", "", "file to write; empty writes to stdout")
+	var expect []coverage.Cell
+	fl.Func("expect", "a matrix cell minor/profile that must have a report, such as 2.5/default; repeatable", func(s string) error {
+		c, err := coverage.ParseCell(s)
+		expect = append(expect, c)
+		return err
+	})
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
@@ -33,7 +41,12 @@ func coverageCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	cov, err := coverage.Build(reports)
+	corpus, err := rc.Load()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	cov, err := coverage.Build(corpus, reports, expect)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

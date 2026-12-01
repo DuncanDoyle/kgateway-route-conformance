@@ -41,6 +41,8 @@ type Report struct {
 type Header struct {
 	// CorpusVersion is the root module version, or "devel" plus the commit in a source build.
 	CorpusVersion string `yaml:"corpusVersion"`
+	// CorpusDigest identifies the cases and the minor's expectations the run used (see [CorpusDigest]).
+	CorpusDigest  string `yaml:"corpusDigest,omitempty"`
 	RunnerVersion string `yaml:"runnerVersion"`
 	Minor         string `yaml:"minor"`
 	// Kgateway is the pinned patch, or the kgateway chart version when ChartOverrides is set.
