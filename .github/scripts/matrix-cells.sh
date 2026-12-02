@@ -7,7 +7,7 @@ set -euo pipefail
 file="$(git rev-parse --show-toplevel)/.github/runner-matrix.json"
 jq -e -s 'length == 1 and (.[0] | type == "array" and length > 0 and all(.[];
   type == "object" and (keys == ["minor", "profile"])
-  and (.minor | type == "string" and test("^[0-9]+\\.[0-9]+$"))
-  and (.profile | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9_.,=-]*$"))))' "$file" > /dev/null ||
+  and (.minor | type == "string" and test("\\A[0-9]+\\.[0-9]+\\z"))
+  and (.profile | type == "string" and test("\\A[A-Za-z0-9][A-Za-z0-9_.,=-]*\\z"))))' "$file" > /dev/null ||
   { echo "::error file=.github/runner-matrix.json::want one non-empty JSON array of {\"minor\": \"2.5\", \"profile\": \"default\"}"; exit 1; }
 jq -r '.[] | .minor + "/" + .profile' "$file"
