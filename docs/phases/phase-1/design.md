@@ -178,7 +178,7 @@ Values are illustrative; the real case comes from the cited file.
 
 Tie cases depend on `creationTimestamp`, which has one-second resolution. `creationOrder` orders objects, not files, by creation: groups are created in list order, at least one second apart, oldest first (D-034).
 
-- `creationOrder` is a list of groups of objects, each written `Kind/namespace/name`, such as `HTTPRoute/infra/z-root`. In `v1alpha1` the loader accepts only kind `HTTPRoute` and rejects any other kind (check 8). **If a case has `creationOrder`, every HTTPRoute in the case must be listed** (loader check). Only HTTPRoute timestamps take part in kgateway's route tie-break; other objects are created first and get no ordering claim.
+- `creationOrder` is a list of groups of objects, each written `Kind/namespace/name`, such as `HTTPRoute/infra/z-root`. In `v1alpha1` the loader orders only kind `HTTPRoute`. A well-formed entry of another kind skips the case as "needs a newer loader" (§4.6, D-034); a malformed entry is rejected. **If a case has `creationOrder`, every HTTPRoute in the case must be listed** (loader check). Only HTTPRoute timestamps take part in kgateway's route tie-break; other objects are created first and get no ordering claim.
 - The expected next kind is ListenerSet. Gateway API v1.7.0 merges a Gateway's listeners in this order: the Gateway's own listeners, then ListenerSets oldest first, then by namespace/name (`listenerset_types.go`). A case about that order needs ListenerSet ages. This repo makes no claim yet about how kgateway applies it; that is not verified. Entries already carry their kind, so adding a kind is an additive change.
 - Groups get strictly increasing timestamps; routes in one group should get equal timestamps.
 - The runner waits for the next whole second before each group. After creation it reads back the timestamps of **every** HTTPRoute in the case and checks the full relationship: strict order between groups, equality inside a group. If it does not hold, the runner deletes the case and retries up to 3 times, then reports `setup-failed` (never a pass).
@@ -196,7 +196,7 @@ The loader rejects a case when:
 5. Evidence is ambiguous and the request does not declare `unprovable`, or a request declares `unprovable` while its evidence is unique (§6.4).
 6. Two `nonForwarding` signatures overlap (§5.2).
 7. An expectation names a route, rule, listener or backend that is not in the case, or a rule index out of range; or a `backend` is not referenced by the expected rule.
-8. `creationOrder` names a kind other than HTTPRoute, or is present but misses an HTTPRoute, names a missing object, or names one twice.
+8. `creationOrder` is present but misses an HTTPRoute, names a missing object, or names one twice. (An entry of a kind the loader does not order skips the case instead; §4.4.)
 9. A `settings` key is `KGW_ENABLE_ROUTE_SOURCE_METADATA` (the runner sets it), or a known key has a value outside its list (§7). A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader" (D-028).
 10. A request path starts with `/health`, `/status/`, `/retry/` or `/ws` after `//` is collapsed to `/`, or is a bare subtree root such as `/status`, which the echo redirects. The echo image answers these itself and collapses `//` before routing (`echo-basic/echo-basic.go` at `kubernetes-sigs/gateway-api-conformance-images` v0.1.0; D-032).
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.

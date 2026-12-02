@@ -285,8 +285,24 @@ func (s Signature) checkAgainstDefaults() string {
 // orderedKinds are the kinds creationOrder accepts in v1alpha1.
 var orderedKinds = []string{"HTTPRoute"}
 
+// unknownOrderKinds returns the creationOrder entries whose kind this loader
+// does not order, as field paths. A newer loader may order them, so the case
+// is skipped, not rejected (D-023, D-034).
+func unknownOrderKinds(groups [][]string) []string {
+	var out []string
+	for i, g := range groups {
+		for j, s := range g {
+			if kind, _, _ := strings.Cut(s, "/"); !slices.Contains(orderedKinds, kind) {
+				out = append(out, fmt.Sprintf("creationOrder[%d][%d]: %q", i, j, kind))
+			}
+		}
+	}
+	return out
+}
+
 // checkCreationOrder applies check 8. Entries are "Kind/namespace/name"; the
-// schema checks their form.
+// schema checks their form, and a case with a kind outside [orderedKinds] is
+// skipped before this runs.
 func (b *builder) checkCreationOrder() {
 	if b.raw.CreationOrder == nil {
 		return
@@ -300,8 +316,6 @@ func (b *builder) checkCreationOrder() {
 			ns, name, _ := strings.Cut(rest, "/")
 			ref := KindRef{Kind: kind, ObjectRef: ObjectRef{Namespace: ns, Name: name}}
 			switch {
-			case !slices.Contains(orderedKinds, kind):
-				b.errs.add(8, field, fmt.Sprintf("kind %s: creationOrder accepts only %s in v1alpha1", kind, strings.Join(orderedKinds, ", ")))
 			case b.routes[ref.ObjectRef] == nil:
 				b.errs.add(8, field, fmt.Sprintf("%s is not in the case", s))
 			case seen[ref]:

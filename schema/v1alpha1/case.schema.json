@@ -77,7 +77,7 @@
       "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$", "not": {"const": "case.yaml"}}
     },
     "creationOrder": {
-      "description": "Objects, not files. Groups created in this order, at least one second apart, oldest first; sets creationTimestamp for age-based tie-breaks. Entries are Kind/namespace/name; v1alpha1 accepts kind HTTPRoute only (loader check).",
+      "description": "Objects, not files. Groups created in this order, at least one second apart, oldest first; sets creationTimestamp for age-based tie-breaks. Entries are Kind/namespace/name. This loader orders kind HTTPRoute only; another well-formed kind skips the case as needing a newer loader.",
       "type": "array",
       "minItems": 1,
       "items": {

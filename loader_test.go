@@ -230,7 +230,6 @@ func TestChecks(t *testing.T) {
 		{"07-rule-out-of-range.txtar", 7, "requests[0].expect.rule.index", "route infra/prefix has 1 rules"},
 		{"07-backend-not-on-rule.txtar", 7, "requests[0].expect.backend", "infra/exact-r0 port 8000 is not referenced by the expected rule"},
 		{"08-creation-order-missing.txtar", 8, "creationOrder", "HTTPRoute/infra/exact is missing"},
-		{"08-creation-order-kind.txtar", 8, "creationOrder[0][0]", "kind ListenerSet: creationOrder accepts only HTTPRoute in v1alpha1"},
 		{"09-settings.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-bad-value.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
 		{"09-runner-key-with-unknown.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
@@ -326,6 +325,7 @@ func TestNewerCasesSkipped(t *testing.T) {
 	c := mustLoad(t, "base.txtar", "compat.txtar")
 	want := []Skip{
 		{Case: "newer-field", Fields: []string{"requests[0].request.sni"}},
+		{Case: "newer-order-kind", Fields: []string{`creationOrder[0][0]: "ListenerSet"`}},
 		{Case: "newer-setting", Fields: []string{"settings.KGW_SOMETHING_NEW"}},
 		{Case: "newer-value", Fields: []string{`requests[0].request.scheme: "https"`}},
 	}
