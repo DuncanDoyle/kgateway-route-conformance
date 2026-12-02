@@ -4,9 +4,9 @@ description: Two routes tie on every match step; the older route wins although i
 kgateway: {min: "2.3"}
 features: [gateway-api-core]
 resources: [gateway.yaml, routes.yaml]
-createOrder:
-  - [infra/route-b]
-  - [infra/route-a]
+creationOrder:
+  - [HTTPRoute/infra/route-b]
+  - [HTTPRoute/infra/route-a]
 requests:
   - name: older-wins
     request: {port: 8080, host: example.com, path: /t}

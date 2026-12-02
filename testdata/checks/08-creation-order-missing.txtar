@@ -1,13 +1,13 @@
-Check 8: createOrder misses an HTTPRoute.
+Check 8: creationOrder misses an HTTPRoute.
 
 -- cases/base/case.yaml --
 schemaVersion: v1alpha1
 name: base
-description: createOrder lists only one of two routes.
+description: creationOrder lists only one of two routes.
 kgateway: {min: "2.3"}
 resources: [gateway.yaml, routes.yaml]
-createOrder:
-  - [infra/prefix]
+creationOrder:
+  - [HTTPRoute/infra/prefix]
 requests:
   - name: miss
     request: {port: 8080, host: example.com, path: /zzz}

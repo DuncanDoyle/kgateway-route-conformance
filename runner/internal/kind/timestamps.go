@@ -8,9 +8,9 @@ import (
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
 )
 
-// checkOrder checks the createOrder relation of design §4.4 against the
+// checkOrder checks the creationOrder relation of design §4.4 against the
 // timestamps the server gave: equal inside a group, strictly increasing
-// between groups. Every HTTPRoute of a case with createOrder is in a group.
+// between groups. Every HTTPRoute of a case with creationOrder is in a group.
 func checkOrder(groups [][]rc.ObjectRef, created map[rc.ObjectRef]time.Time) error {
 	var prev time.Time
 	for i, g := range groups {
@@ -48,4 +48,16 @@ func sleepToNextSecond(ctx context.Context) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// routeGroups returns the creationOrder groups as HTTPRoute refs. The loader
+// accepts only HTTPRoute entries in v1alpha1; a new kind needs its own writes here.
+func routeGroups(groups [][]rc.KindRef) [][]rc.ObjectRef {
+	out := make([][]rc.ObjectRef, len(groups))
+	for i, g := range groups {
+		for _, r := range g {
+			out[i] = append(out[i], r.ObjectRef)
+		}
+	}
+	return out
 }

@@ -1,0 +1,13 @@
+Check 9: the runner's own key next to an unknown enum value is rejected, not skipped.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: The runner's key hidden behind an unknown scheme.
+kgateway: {min: "2.3"}
+settings: {KGW_ENABLE_ROUTE_SOURCE_METADATA: "true"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz, scheme: https}
+    expect: {outcome: no-match}

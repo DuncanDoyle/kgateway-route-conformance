@@ -254,7 +254,7 @@ type Cluster struct {
 	// owned is true once this run started creating the cluster, unless kind found it existing.
 	owned bool
 
-	// beforeCreate is a test hook called before each createOrder route is created.
+	// beforeCreate is a test hook called before each creationOrder route is created.
 	beforeCreate func(group, index int)
 	// checked records the HTTPRoute timestamps read back per case, for tests.
 	checked map[string][]routeTime

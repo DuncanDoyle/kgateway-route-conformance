@@ -1,0 +1,14 @@
+Check 9: the runner's own key next to an unknown top-level key that starts like schemaVersion is rejected, not skipped.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+"schemaVersion: extra": true
+name: base
+description: The runner's key hidden behind a key that reads like a schema version.
+kgateway: {min: "2.3"}
+settings: {KGW_ENABLE_ROUTE_SOURCE_METADATA: "true"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: miss
+    request: {port: 8080, host: example.com, path: /zzz}
+    expect: {outcome: no-match}

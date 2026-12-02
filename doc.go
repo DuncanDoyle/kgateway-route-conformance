@@ -21,14 +21,16 @@
 //
 //   - an unknown field, an unknown string value of a closed enum, or an unknown
 //     schemaVersion is "unknown to this loader": a newer loader may accept it;
-//     so is a well-formed KGW_* settings key outside the allow-list;
+//     so is a well-formed KGW_* settings key outside the allow-list, and a
+//     well-formed creationOrder entry of a kind this loader does not order;
 //   - anything else (a missing field, a wrong type, a pattern or range failure,
 //     or a value v1alpha1 forbids, such as method HEAD) is "invalid".
 //
 // A case is skipped with "needs a newer loader" and the field names only when
-// every invalid failure is at or under an unknown field or value. An unknown
-// schemaVersion is the exception: it skips the case whatever other failures it
-// has, since a newer version may change any rule. An unknown settings key skips
-// the case only after the settings checks found no rejection. Otherwise a failing
-// case is rejected and fails the load; the rest of a load with skips succeeds.
+// every invalid failure is at or under an unknown field or value, and the
+// settings checks (design check 9) found no rejection: schema errors and check 9
+// win over every skip. An unknown schemaVersion is the exception: it skips the
+// case whatever other failures it has, since a newer version may change any
+// rule. Otherwise a failing case is rejected and fails the load; the rest of a
+// load with skips succeeds.
 package routeconformance

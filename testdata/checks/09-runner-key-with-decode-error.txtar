@@ -1,0 +1,16 @@
+Check 9: the runner's own key next to an unknown value and a value that does not decode (an int overflow) is rejected, not skipped.
+
+-- cases/base/case.yaml --
+schemaVersion: v1alpha1
+name: base
+description: The runner's key hidden behind a typed decode failure.
+kgateway: {min: "2.3"}
+settings: {KGW_ENABLE_ROUTE_SOURCE_METADATA: "true"}
+resources: [gateway.yaml, routes.yaml]
+requests:
+  - name: prefix
+    request: {port: 8080, host: example.com, path: /a/x, scheme: https}
+    expect:
+      outcome: match
+      route: {namespace: infra, name: prefix}
+      rule: {index: 9223372036854775808}

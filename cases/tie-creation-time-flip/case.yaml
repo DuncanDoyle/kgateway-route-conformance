@@ -4,9 +4,9 @@ description: The routes of tie-creation-time with their ages reversed; the winne
 kgateway: {min: "2.3"}
 features: [gateway-api-core]
 resources: [gateway.yaml, routes.yaml]
-createOrder:
-  - [infra/route-a]
-  - [infra/route-b]
+creationOrder:
+  - [HTTPRoute/infra/route-a]
+  - [HTTPRoute/infra/route-b]
 requests:
   - name: older-wins
     request: {port: 8080, host: example.com, path: /t}
