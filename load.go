@@ -8,11 +8,14 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
-// rawCase mirrors case.yaml. It is decoded only after the schema passed.
+// rawCase mirrors case.yaml. It is decoded only when the schema found no invalid
+// failure; unknown fields are ignored here and reported as a skip.
 type rawCase struct {
 	SchemaVersion string             `yaml:"schemaVersion"`
 	Name          string             `yaml:"name"`
@@ -115,18 +118,24 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 		}
 		return nil, nil, errs.err()
 	}
-	if len(res.unknown) > 0 {
+	// An unknown schemaVersion skips the case whatever else it holds (D-029).
+	if slices.ContainsFunc(res.unknown, func(f string) bool { return strings.HasPrefix(f, "schemaVersion:") }) {
 		return nil, &Skip{Case: dirName, Fields: res.unknown}, nil
 	}
 	var raw rawCase
 	if err := decodeOne(data, &raw); err != nil {
+		if len(res.unknown) > 0 {
+			return nil, &Skip{Case: dirName, Fields: res.unknown}, nil
+		}
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
-	// Check 9 runs first: its rejections win over a skip for an unknown setting
-	// or creationOrder kind, and without those they join the builder's errors.
+	// Check 9 runs before any other skip: its rejections win over an unknown
+	// field or value, setting or creationOrder kind, and without those they
+	// join the builder's errors.
 	b := &builder{fsys: fsys, dir: dir, raw: &raw, errs: &caseErrors{caseName: dirName}}
 	checkSettings(b.errs, raw.Settings)
-	if unknown := append(unknownSettings(raw.Settings), unknownOrderKinds(raw.CreationOrder)...); len(unknown) > 0 {
+	unknown := slices.Concat(res.unknown, unknownSettings(raw.Settings), unknownOrderKinds(raw.CreationOrder))
+	if len(unknown) > 0 {
 		if err := b.errs.err(); err != nil {
 			return nil, nil, err
 		}
