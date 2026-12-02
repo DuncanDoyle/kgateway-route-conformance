@@ -37,10 +37,10 @@ type Cell struct {
 
 func (c Cell) String() string { return c.Minor + "/" + c.Profile }
 
-// ParseCell parses "minor/profile".
+// ParseCell parses "minor/profile"; the profile must match [report.ProfilePattern].
 func ParseCell(s string) (Cell, error) {
 	m, p, ok := strings.Cut(s, "/")
-	if !ok || m == "" || p == "" {
+	if !ok || m == "" || !report.ProfilePattern.MatchString(p) {
 		return Cell{}, fmt.Errorf("want minor/profile such as 2.5/default, got %q", s)
 	}
 	return Cell{m, p}, nil

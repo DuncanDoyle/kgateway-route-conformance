@@ -177,8 +177,10 @@ func TestMatrixCells(t *testing.T) {
 			t.Errorf("expect %v: error %v, want %q", tt.expect, err, tt.err)
 		}
 	}
-	if _, err := ParseCell("2.5"); err == nil {
-		t.Error("ParseCell accepted a cell without a profile")
+	for _, s := range []string{"2.5", "2.5/", "/default", "2.5/my profile"} {
+		if _, err := ParseCell(s); err == nil {
+			t.Errorf("ParseCell accepted %q", s)
+		}
 	}
 }
 
@@ -260,7 +262,10 @@ func TestLoaderSkippedCase(t *testing.T) {
 		t.Errorf("coverage %v", cov)
 	}
 	// A skipped case cannot have run, and a case nobody knows is still an error.
+	// The first two entries each break one guard: request-level, and not skipped.
 	for _, e := range []report.Entry{
+		{Case: "newer", Request: "miss", Minor: "2.5", Result: report.Skipped},
+		{Case: "newer", Minor: "2.5", Result: report.SetupFailed},
 		{Case: "newer", Request: "miss", Minor: "2.5", Result: report.Pass},
 		{Case: "gone", Minor: "2.5", Result: report.Skipped},
 	} {

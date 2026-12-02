@@ -5,6 +5,7 @@ package report
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
@@ -210,3 +211,9 @@ func ObservedFrom(r classify.Result) *Observed {
 func ChartString(ref, version string) string {
 	return strings.TrimSuffix(ref, "/") + "@" + version
 }
+
+// ProfilePattern is the form of a profile name: a design name such as "weighted",
+// or KEY=value pairs joined by commas. No spaces or "/", so a profile is one
+// command-line argument and "minor/profile" splits cleanly.
+// .github/scripts/matrix-cells.sh uses the same expression.
+var ProfilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.,=-]*$`)

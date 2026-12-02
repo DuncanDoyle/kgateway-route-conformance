@@ -6,7 +6,7 @@
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
 //	runner admission -minor 2.5 [-case a,b] [-chart-crds ref@version]
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
-//	runner coverage -reports dir [-expect 2.5/default ...] [-out coverage.yaml]
+//	runner coverage -reports dir -expect 2.5/default [-expect minor/profile ...] [-out coverage.yaml]
 //
 // "run" creates a kind cluster for the minor with its own kubeconfig file in
 // the work directory, runs the cases and deletes the cluster.
@@ -15,6 +15,7 @@
 // case in the minor's range through a server-side dry-run apply (design §4.5).
 //
 // "coverage" rebuilds coverage.yaml from the reports in a directory (design §11.3).
+// At least one -expect cell is required; each must have a report.
 package main
 
 import (
@@ -49,7 +50,8 @@ func main() {
 
 func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags] | runner admission -minor <minor> [flags] | runner coverage -reports <dir> [-out file]| runner run -minor <minor> [flags]")
+		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags] | runner admission -minor <minor> [flags]"+
+			" | runner coverage -reports <dir> -expect <minor>/<profile> [-expect ...] [-out file]")
 		return 2
 	}
 	bi, ok := debug.ReadBuildInfo()
@@ -94,6 +96,10 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	}
 	if *minor == "" || fl.NArg() != 0 {
 		fmt.Fprintln(stderr, "run: -minor is required and takes no arguments")
+		return 2
+	}
+	if !report.ProfilePattern.MatchString(*profile) {
+		fmt.Fprintf(stderr, "run: -profile %q: want letters, digits and _.,=- only\n", *profile)
 		return 2
 	}
 	pins, err := versions.For(*minor)

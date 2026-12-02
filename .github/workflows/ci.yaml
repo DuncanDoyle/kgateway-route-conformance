@@ -64,6 +64,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
+          # The script checks the file holds one JSON array, so jq -c writes one line.
           .github/scripts/matrix-cells.sh
           echo "cells=$(jq -c . .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
           echo "minors=$(jq -c 'map(.minor) | unique' .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
@@ -158,10 +159,13 @@ jobs:
       # Every matrix cell must have a report; the cells come from the same file as the runner matrix.
       - name: Rebuild coverage.yaml and compare
         run: |
-          # A command substitution, unlike mapfile, stops the step when the script fails.
+          # The command substitution stops the step when the script fails; the
+          # read loop keeps each line as one cell.
           cells=$(.github/scripts/matrix-cells.sh)
           expect=()
-          for c in $cells; do expect+=("-expect=$c"); done
+          while IFS= read -r c; do
+            if [ -n "$c" ]; then expect+=("-expect=$c"); fi
+          done <<< "$cells"
           if [ "${#expect[@]}" -eq 0 ]; then echo "::error::no matrix cells"; exit 1; fi
           "$RUNNER_TEMP/runner" coverage -reports "$RUNNER_TEMP/reports" "${expect[@]}" -out "$RUNNER_TEMP/coverage.yaml"
           if ! diff -u coverage.yaml "$RUNNER_TEMP/coverage.yaml"; then
