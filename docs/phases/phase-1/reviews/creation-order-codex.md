@@ -1,0 +1,30 @@
+Cross-model: YES (author: anthropic/claude-opus-5-5, reviewer: openai/gpt-6.2-sol, command: codex)
+Scope: creationOrder rename (D-034)
+Dimensions: correctness, architecture
+Diff: `d5c1dd7..cbd8371`
+Timing: on time
+cli: codex · resolved_model: gpt-6.2-sol · status: ok
+Local file links rewritten to public links at `cbd8371`; text otherwise verbatim.
+
+### Findings
+
+- **P1 · correctness — A schema-level skip can hide a check 9 rejection.** Take the `newer-order-kind` fixture, add `settings: {KGW_ENABLE_ROUTE_SOURCE_METADATA: "true"}`, and set the request’s `scheme` to `https`. The case is still `v1alpha1`, but the unknown scheme returns a skip at line 119 before `checkSettings` runs. D-034 says a check 9 rejection wins over a skip. For a schema-clean case with an unsupported order kind, the new branch gets that precedence right. [load.go:118](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/load.go#L118) · [docs/decisions.md:237](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/docs/decisions.md#L237)
+- **P2 · correctness — The public loader docs omit the new skip condition.** The package’s “Newer cases” section enumerates when a case can be skipped and explains the check 9 precedence for unknown settings. It omits unsupported `creationOrder` kinds, so a Go consumer consulting the package docs has no explanation for this new `Corpus.Skipped()` result. Design §4.4 describes it, but the compatibility section it points to also omits it. [doc.go:17](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/doc.go#L17) · [design.md:212](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/docs/phases/phase-1/design.md#L212)
+- **P3 · correctness — The new fixture covers the skip alone.** The check 9 fixtures pair invalid settings with an unknown settings key, and the ListenerSet fixture has well-formed entries. No fixture pairs an unsupported order kind with a forbidden setting or a malformed sibling such as `HTTPRoute/infra`. Those cases would pin down that check 9 and schema rejection both take precedence over the new skip. [loader_test.go:232](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/loader_test.go#L232) · [testdata/compat.txtar:62](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/testdata/compat.txtar#L62)
+
+### Architecture assessment
+
+A namespaced `ListenerSet` can be added in a later repo minor with the same `schemaVersion` and `Case.CreationOrder` type. `ListenerSet/infra/extra` already passes the schema, and `KindRef` distinguishes it from an HTTPRoute with the same namespace and name. The extension requires coordinated loader and runner changes. The loader currently looks up and timestamps only HTTPRoutes. The runner creates other resources before the ordered groups and drops `Kind` for both group writes and timestamp verification. Those paths must retain kind identity when ListenerSet support lands. §11.4’s runner pin keeps the released loader and runner paired. [case.go:68](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/case.go#L68) · [build.go:306](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/build.go#L306) · [build.go:759](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/build.go#L759) · [caseenv.go:136](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/runner/internal/kind/caseenv.go#L136) · [timestamps.go:53](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/runner/internal/kind/timestamps.go#L53) · [design.md:424](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/docs/phases/phase-1/design.md#L424)
+
+Cluster-scoped kinds do not fit the current wire format. `KindRef` can hold an empty namespace in Go, but its string form, `Kind//name`, fails the schema before the loader can skip it. The current loader also allows only Namespace among cluster-scoped resources. This does not block the ListenerSet extension. [schema/v1alpha1/case.schema.json:79](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/schema/v1alpha1/case.schema.json#L79) · [case.go:68](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/case.go#L68) · [resources.go:24](https://github.com/DuncanDoyle/kgateway-route-conformance/blob/cbd837192a6e4dbdc4e390d805f60b9507082a26/resources.go#L24)
+
+The rename is complete across active files. All four tie cases preserve their group order, requests, and expectations. For HTTPRoute, the loader still assigns synthetic timestamps at T0 plus the group index, and the runner still verifies equality within groups and strict ordering between groups. `TestLoadEmbedded` fails on any reported skip. I did not edit files or rerun tests. The reported vet and unit tests passed, with the kind run left to PR CI.
+## Triage
+
+| # | Finding | Dimension | Decision |
+|---|---|---|---|
+| 1 | A schema-level skip can hide a check 9 rejection | correctness | accept: check 9 before every skip (`8e9378b`, completed in `33dc4cf`) |
+| 2 | Package docs omit the new skip reason | correctness | accept: `doc.go` and design §4.6 (`8e9378b`) |
+| 3 | Fixtures cover only the skip | correctness | accept: two fixtures (`8e9378b`) |
+| — | Cluster-scoped kinds do not fit `Kind/namespace/name` | architecture | accept as a note in D-034: needs a new entry form; ListenerSet is namespaced |
+| author | Check 8 rejected unknown kinds, against D-023 | correctness | fixed before this review: unknown kind skips the case (`cbd8371`) |
