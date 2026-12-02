@@ -17,14 +17,14 @@ import (
 )
 
 // coverageCmd rebuilds coverage.yaml from every .yaml report under a directory.
-// Each -expect cell must have a report, and no report may be outside them.
+// Each -expect cell (at least one) must have a report, and no report may be outside them.
 func coverageCmd(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("coverage", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	dir := fl.String("reports", "", "directory with the runner reports (*.yaml, searched recursively; required)")
 	out := fl.String("out", "", "file to write; empty writes to stdout")
 	var expect []coverage.Cell
-	fl.Func("expect", "a matrix cell minor/profile that must have a report, such as 2.5/default; repeatable", func(s string) error {
+	fl.Func("expect", "a matrix cell minor/profile that must have a report, such as 2.5/default; required, repeatable", func(s string) error {
 		c, err := coverage.ParseCell(s)
 		expect = append(expect, c)
 		return err
@@ -32,8 +32,8 @@ func coverageCmd(args []string, stdout, stderr io.Writer) int {
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
-	if *dir == "" || fl.NArg() != 0 {
-		fmt.Fprintln(stderr, "coverage: -reports is required and takes no arguments")
+	if *dir == "" || len(expect) == 0 || fl.NArg() != 0 {
+		fmt.Fprintln(stderr, "coverage: -reports and at least one -expect are required; no arguments")
 		return 2
 	}
 	reports, err := readReports(*dir)

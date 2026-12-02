@@ -124,6 +124,10 @@ func TestCoverage(t *testing.T) {
 	}
 	outFile := filepath.Join(t.TempDir(), "coverage.yaml")
 	var out, errOut bytes.Buffer
+	// Without -expect nothing checks the matrix, so the command refuses to run.
+	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-out", outFile}, &out, &errOut); code != 2 {
+		t.Errorf("no -expect: exit %d", code)
+	}
 	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-expect", "2.5/weighted", "-out", outFile}, &out, &errOut); code != 1 {
 		t.Errorf("missing matrix cell: exit %d", code)
 	}
@@ -146,8 +150,8 @@ func TestCoverageErrors(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"coverage"},
-		{"coverage", "-reports", t.TempDir()}, // no reports
-		{"coverage", "-reports", bad},         // not a report
+		{"coverage", "-reports", t.TempDir(), "-expect", "2.5/default"}, // no reports
+		{"coverage", "-reports", bad, "-expect", "2.5/default"},         // not a report
 	} {
 		var out, errOut bytes.Buffer
 		if code := realMain(context.Background(), args, &out, &errOut); code == 0 {

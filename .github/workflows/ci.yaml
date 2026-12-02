@@ -64,6 +64,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
+          .github/scripts/matrix-cells.sh
           echo "cells=$(jq -c . .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
           echo "minors=$(jq -c 'map(.minor) | unique' .github/runner-matrix.json)" >> "$GITHUB_OUTPUT"
 
@@ -157,7 +158,11 @@ jobs:
       # Every matrix cell must have a report; the cells come from the same file as the runner matrix.
       - name: Rebuild coverage.yaml and compare
         run: |
-          mapfile -t expect < <(jq -r '.[] | "-expect=" + .minor + "/" + .profile' .github/runner-matrix.json)
+          # A command substitution, unlike mapfile, stops the step when the script fails.
+          cells=$(.github/scripts/matrix-cells.sh)
+          expect=()
+          for c in $cells; do expect+=("-expect=$c"); done
+          if [ "${#expect[@]}" -eq 0 ]; then echo "::error::no matrix cells"; exit 1; fi
           "$RUNNER_TEMP/runner" coverage -reports "$RUNNER_TEMP/reports" "${expect[@]}" -out "$RUNNER_TEMP/coverage.yaml"
           if ! diff -u coverage.yaml "$RUNNER_TEMP/coverage.yaml"; then
             echo "::error file=coverage.yaml::coverage.yaml differs from what this run proved; commit the rebuilt file shown above"

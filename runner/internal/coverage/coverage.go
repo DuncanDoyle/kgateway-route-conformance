@@ -70,6 +70,14 @@ func Build(corpus *rc.Corpus, reports []*report.Report, expect []Cell) (map[stri
 		seen[Cell{h.Minor, h.Profile}] = true
 		for _, e := range r.Requests {
 			c, ok := corpus.Case(e.Case)
+			// A case the loader skipped ("needs a newer loader") is reported as
+			// skipped and is never listed (design §11.3).
+			if !ok && loaderSkipped(corpus, e.Case) {
+				if e.Request == "" && e.Result == report.Skipped {
+					continue
+				}
+				return nil, fmt.Errorf("report %d: case %s was skipped by the loader but has result %s", i, e.Case, e.Result)
+			}
 			if !ok {
 				return nil, fmt.Errorf("report %d: case %s is not in the corpus", i, e.Case)
 			}
@@ -135,6 +143,11 @@ func checkHeader(corpus *rc.Corpus, h report.Header) error {
 		return fmt.Errorf("ran another corpus (corpus %s, digest %q, want %s)", h.CorpusVersion, h.CorpusDigest, want)
 	}
 	return nil
+}
+
+// loaderSkipped reports whether the loader skipped the case name.
+func loaderSkipped(corpus *rc.Corpus, name string) bool {
+	return slices.ContainsFunc(corpus.Skipped(), func(s rc.Skip) bool { return s.Case == name })
 }
 
 // complete reports whether every request of c that applies to minor has
