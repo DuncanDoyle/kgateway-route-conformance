@@ -17,7 +17,7 @@ Status: design and plan approved (2026-11-29). Steps 1.1 (#3), 1.2 (#4) and 1.3 
 - [x] Q4a Owner reviews and merges the step 1.2 PR (#4, 2026-11-30)
 - [x] Q5 Plan step 1.3 — 14 seed cases on v2.5.2 (review 1.3-codex; D-032)
 - [x] Q5a Owner reviews and merges the step 1.3 PR (#5, 2026-12-01)
-- [ ] Q6 Plan step 1.4 — CI, docs, PR #5 follow-ups (D-033) and tags `v0.1.0` / `runner/v0.1.0` ← CURRENT
+- [ ] Q6 Plan step 1.4 — CI, docs, PR #5 follow-ups (D-033; reviews 1.4-codex, -r2, -r3, -r4) and tags `v0.1.0` / `runner/v0.1.0` ← CURRENT
 
 ### Exit gates
 - [ ] tests/vet pass (observed)
@@ -41,6 +41,8 @@ Consumers: proposed edge "kgateway-route-conformance" (consumers: Snellius route
 - Multiple delegation backendRefs on one rule (D-025) — Phase 2.
 - Capture bundle must use the gate-validated snapshot of the serving Pod, not a fresh read (reviews/1.2-codex.md #14) — Phase 2.
 - Capture contract must say how passing requests without a marker (replaced, no-match, no-listener) are recorded (reviews/1.3-codex.md #4) — Phase 2.
+- CI: check that every pinned (minor, profile) has a cell in `.github/runner-matrix.json` (reviews/1.4-codex-r2.md, #4 residual) — Phase 2.
+- A new settings key in the allow-list must give profile names that match `report.ProfilePattern` (reviews/1.4-codex-r4.md) — Phase 2.
 
 ## Open questions for the owner
 None open. Answers recorded in D-027; design and plan approved 2026-11-29.
