@@ -135,29 +135,15 @@ func (cl *Cluster) create(ctx context.Context) error {
 
 // install installs the Gateway API CRDs and the two charts, then waits for the GatewayClass.
 func (cl *Cluster) install(ctx context.Context, cfg run.ClusterConfig) error {
-	cl.in.logf("installing Gateway API %s CRDs", cfg.Pins.GatewayAPI.Version)
-	if err := cl.applyManifest(ctx, cfg.Pins.GatewayAPI.Manifest); err != nil {
-		return fmt.Errorf("gateway API CRDs: %w", err)
+	if err := cl.installCRDs(ctx, cfg.Charts.CRDs); err != nil {
+		return err
 	}
 	values, err := cl.writeValues(cfg.Settings)
 	if err != nil {
 		return err
 	}
-	for _, ch := range []struct {
-		release string
-		chart   versions.Chart
-		extra   []string
-	}{
-		{"kgateway-crds", cfg.Charts.CRDs, nil},
-		{"kgateway", cfg.Charts.Kgateway, []string{"-f", values}},
-	} {
-		cl.in.logf("installing %s %s", ch.chart.Ref, ch.chart.Version)
-		args := append([]string{"install", ch.release, ch.chart.Ref, "--version", ch.chart.Version,
-			"--namespace", Namespace, "--create-namespace", "--kubeconfig", cl.kubeconfig,
-			"--wait", "--timeout", installTimeout.String()}, ch.extra...)
-		if _, err := cl.command(ctx, "helm", args...); err != nil {
-			return err
-		}
+	if err := cl.helmInstall(ctx, "kgateway", cfg.Charts.Kgateway, "-f", values); err != nil {
+		return err
 	}
 	gc := &unstructured.Unstructured{}
 	gc.SetGroupVersionKind(gvk("gateway.networking.k8s.io/v1", "GatewayClass"))
@@ -169,6 +155,30 @@ func (cl *Cluster) install(ctx context.Context, cfg run.ClusterConfig) error {
 		}
 		return conditionTrue(live.Object, "Accepted"), nil
 	})
+}
+
+// installCRDs installs the pinned Gateway API CRDs and the kgateway-crds chart.
+func (cl *Cluster) installCRDs(ctx context.Context, crds versions.Chart) error {
+	cl.in.logf("installing Gateway API %s CRDs", cl.pins.GatewayAPI.Version)
+	if err := cl.applyManifest(ctx, cl.pins.GatewayAPI.Manifest); err != nil {
+		return fmt.Errorf("gateway API CRDs: %w", err)
+	}
+	if err := cl.helmInstall(ctx, "kgateway-crds", crds); err != nil {
+		return err
+	}
+	// The chart adds kinds that discovery has not seen yet.
+	cl.c.mapper.Reset()
+	return nil
+}
+
+// helmInstall installs one chart into [Namespace] and waits for it.
+func (cl *Cluster) helmInstall(ctx context.Context, release string, ch versions.Chart, extra ...string) error {
+	cl.in.logf("installing %s %s", ch.Ref, ch.Version)
+	args := append([]string{"install", release, ch.Ref, "--version", ch.Version,
+		"--namespace", Namespace, "--create-namespace", "--kubeconfig", cl.kubeconfig,
+		"--wait", "--timeout", installTimeout.String()}, extra...)
+	_, err := cl.command(ctx, "helm", args...)
+	return err
 }
 
 // writeValues writes the kgateway chart values: the settings in controller.extraEnv.

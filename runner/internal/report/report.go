@@ -5,6 +5,7 @@ package report
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
@@ -41,6 +42,8 @@ type Report struct {
 type Header struct {
 	// CorpusVersion is the root module version, or "devel" plus the commit in a source build.
 	CorpusVersion string `yaml:"corpusVersion"`
+	// CorpusDigest identifies the cases and the minor's expectations the run used (see [CorpusDigest]).
+	CorpusDigest  string `yaml:"corpusDigest,omitempty"`
 	RunnerVersion string `yaml:"runnerVersion"`
 	Minor         string `yaml:"minor"`
 	// Kgateway is the pinned patch, or the kgateway chart version when ChartOverrides is set.
@@ -144,6 +147,17 @@ func Write(w io.Writer, r *Report) error {
 	return enc.Close()
 }
 
+// Read reads a report that [Write] wrote. Unknown fields are an error.
+func Read(rd io.Reader) (*Report, error) {
+	dec := yaml.NewDecoder(rd)
+	dec.KnownFields(true)
+	var r Report
+	if err := dec.Decode(&r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // ExpectedFrom converts an effective expectation.
 func ExpectedFrom(e rc.Expectation) *Expected {
 	x := &Expected{Outcome: string(e.Outcome), Listener: e.Listener, Unprovable: e.Unprovable}
@@ -197,3 +211,9 @@ func ObservedFrom(r classify.Result) *Observed {
 func ChartString(ref, version string) string {
 	return strings.TrimSuffix(ref, "/") + "@" + version
 }
+
+// ProfilePattern is the form of a profile name: a design name such as "weighted",
+// or KEY=value pairs joined by commas. No spaces or "/", so a profile is one
+// command-line argument and "minor/profile" splits cleanly.
+// .github/scripts/matrix-cells.sh uses the same expression.
+var ProfilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.,=-]*$`)

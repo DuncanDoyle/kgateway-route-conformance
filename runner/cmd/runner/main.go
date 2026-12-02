@@ -4,9 +4,18 @@
 //	runner run -minor 2.5 [-profile default] [-case a,b] [-out report.yaml]
 //	           [-diagnostics dir] [-chart-crds ref@version] [-chart-kgateway ref@version]
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
+//	runner admission -minor 2.5 [-case a,b] [-chart-crds ref@version]
+//	           [-workdir dir] [-cluster-name name] [-keep-cluster]
+//	runner coverage -reports dir -expect 2.5/default [-expect minor/profile ...] [-out coverage.yaml]
 //
 // "run" creates a kind cluster for the minor with its own kubeconfig file in
 // the work directory, runs the cases and deletes the cluster.
+//
+// "admission" creates a kind cluster with only the pinned CRDs and sends every
+// case in the minor's range through a server-side dry-run apply (design §4.5).
+//
+// "coverage" rebuilds coverage.yaml from the reports in a directory (design §11.3).
+// At least one -expect cell is required; each must have a report.
 package main
 
 import (
@@ -41,7 +50,8 @@ func main() {
 
 func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags]")
+		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags] | runner admission -minor <minor> [flags]"+
+			" | runner coverage -reports <dir> -expect <minor>/<profile> [-expect ...] [-out file]")
 		return 2
 	}
 	bi, ok := debug.ReadBuildInfo()
@@ -59,6 +69,10 @@ func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 0
 	case "run":
 		return runCmd(ctx, args[1:], bi, stdout, stderr)
+	case "admission":
+		return admissionCmd(ctx, args[1:], stdout, stderr)
+	case "coverage":
+		return coverageCmd(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "unknown command %q\n", args[0])
 	return 2
@@ -84,6 +98,10 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 		fmt.Fprintln(stderr, "run: -minor is required and takes no arguments")
 		return 2
 	}
+	if !report.ProfilePattern.MatchString(*profile) {
+		fmt.Fprintf(stderr, "run: -profile %q: want letters, digits and _.,=- only\n", *profile)
+		return 2
+	}
 	pins, err := versions.For(*minor)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -99,11 +117,17 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	digest, err := report.CorpusDigest(corpus, *minor)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
 	e := &run.Engine{
 		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
 		Installer:      newInstaller(*work, *name, stderr, *keep),
 		DiagnosticsDir: *diag,
-		Header:         report.Header{CorpusVersion: report.CorpusVersion(bi), RunnerVersion: report.RunnerVersion(bi)},
+		Header: report.Header{CorpusVersion: report.CorpusVersion(bi), CorpusDigest: digest,
+			RunnerVersion: report.RunnerVersion(bi)},
 	}
 	if *cases != "" {
 		e.Cases = strings.Split(*cases, ",")

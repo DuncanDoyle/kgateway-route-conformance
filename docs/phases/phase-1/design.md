@@ -104,14 +104,18 @@ CHANGELOG.md                       lists every expectation change (§11)
 | `description` | yes | One or two sentences: the behaviour the case shows |
 | `source` | no | Where the case was adapted from: `{repo, path, ref}`, `ref` a tag. Authored cases omit it. |
 | `kgateway` | yes | Minors the case applies to: `{min: "2.3"}`, optional `max`. Applies is not verified: see §11.3. |
-| `features` | no | Tags for filtering, e.g. `delegation`, `matcher-inheritance`, `route-weight`, `hostname-specificity`, `replacement`, `no-fallthrough`, `gateway-api-core` |
+| `features` | no | Tags for filtering, e.g. `delegation`, `matcher-inheritance`, `route-weight`, `hostname-specificity`, `replacement`, `no-fallthrough`, `listener-isolation`, `gateway-api-core`, `chain-evidence`. `listener-isolation`: the case needs the optional Gateway API feature `GatewayHTTPListenerIsolation` (kgateway 2.4 and later). |
 | `settings` | no | Controller settings as allow-listed `KGW_*` names and string values (§7). Empty means chart defaults. |
 | `resources` | yes | Files in the case directory, applied in this order |
 | `createOrder` | no | Groups of HTTPRoutes whose creation order matters (§4.4) |
 | `nonForwarding` | no | Rules that do not forward to a backend, each with a response signature (§6.3) |
 | `requests` | yes | One or more requests (§4.2) |
 
-`gateway-api-core` means a spec-only predictor must give the same answer. It is set only when every expectation follows from the Gateway API precedence rules (exact before prefix, longest prefix, method, header count, query count, oldest route, then namespace/name). kgateway's own steps (regex order, weights, hostname specificity, delegation) never carry it.
+`gateway-api-core` means a spec-only predictor must give the same answer. It is set only when every expectation follows from core Gateway API rules: the listener is chosen by hostname, most specific first (`Listeners` field of gateway-api v1.7.0: "MUST match from the most specific to least specific Hostname"), and then the route precedence rules apply (exact before prefix, longest prefix, method, header count, query count, oldest route, then namespace/name). kgateway's own steps (regex order, weights, delegation) never carry it.
+
+Route hostnames have a core rule too. In gateway-api v1.7.0, `HTTPRoute.spec.hostnames` says that when HTTPRoutes have intersecting hostnames, the route with the most characters in a matching non-wildcard hostname wins, then the most characters in a matching hostname (Support: Core). When the Listener/Route intersections tie, using the route's original hostnames instead is the Extended feature `GatewayRouteHostnameIntersectionPrecedence`. So `hostname-specificity` is not kgateway-only. A case with that tag says in its description which rule it relies on: the core rule, the Extended feature, or a kgateway-specific order. It carries `gateway-api-core` only when every expectation follows from core text. This is the v1.7.0 text; earlier Gateway API versions were not checked (D-033).
+
+Listener isolation is not core. Whether a route on a less specific listener of the same port may still answer for a host that a more specific listener owns is the optional feature `GatewayHTTPListenerIsolation`. kgateway implements it from 2.4 (kgateway#14234, in v2.4.0), not in 2.3. A case that depends on it carries `listener-isolation`, not `gateway-api-core` (D-033).
 
 ### 4.2 Requests and expectations
 
@@ -197,7 +201,12 @@ The loader rejects a case when:
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.
 12. A `no-match` request in a case with the `no-fallthrough` feature has no `control`, or its `control` is not a `match` request.
 
-**Admission (D-017).** The loader cannot run Kubernetes admission. A case is only accepted when its objects, including the marker Services, pass a server-side dry-run apply against the pinned Gateway API and kgateway CRDs of every minor in its range. CI does this in the `admission` job (§10). Some kgateway test inputs are not admissible as they are: the translator input `unresolved_ref.yaml` at v2.5.2 has a delegation `backendRef` without `name`, which the v1.7.0 HTTPRoute CRD rejects.
+**Admission (D-017).** The loader cannot run Kubernetes admission. A case is only accepted when its objects, including the marker Services, pass a server-side dry-run apply against the pinned Gateway API and kgateway CRDs of every minor in its range. CI does this in the `admission` job (§10) with `runner admission -minor <minor>`: all of the case's Namespaces are created for real first, wherever they are in the resource list, since a dry run in a missing namespace fails; every other object gets the dry run, and each rejected object is named. Some kgateway test inputs are not admissible as they are: the translator input `unresolved_ref.yaml` at v2.5.2 has a delegation `backendRef` without `name`, which the v1.7.0 HTTPRoute CRD rejects.
+
+**Known gaps (D-033).**
+
+- Check 10 lists the paths that echo-basic v0.1.0 answers itself. A new echo image in `runner/versions/` means checking that list again; comments next to the image and next to `reservedPathPrefixes` in `build.go` say so.
+- The runner sends the path as written, so a case can test whether slash merging or path normalisation changes matching: `/a//b` against an exact `/a/b` rule and a fallback rule shows which rule answered. A case cannot test the path the backend received, because the echo collapses `//` itself. That needs a backend that does not rewrite the path. Later phase.
 
 ### 4.6 Selecting an expectation and reading newer cases (D-023)
 
@@ -378,15 +387,15 @@ A config viewer that tests route provenance needs the proxy's real configuration
 
 | Job | When | What |
 |---|---|---|
-| `loader` | every PR and push | `go test ./...` in the root module: all cases validate; negative and compatibility fixtures (§4.6) |
-| `admission` (per minor) | every PR and push | kind with only the pinned CRDs; server-side dry-run apply of every case in range, marker Services included (§4.5) |
+| `loader` | every PR and push | `go vet` and `go test ./...` in the root module with `GOWORK=off`, on the root module's Go version: all cases validate; negative and compatibility fixtures (§4.6) |
+| `admission` (per minor) | every PR and push | kind with only the pinned CRDs; server-side dry-run apply of every case in range, marker Services included (§4.5): `runner admission` |
 | `runner-unit` | every PR and push | Runner tests without a cluster: classification, gate logic over recorded admin output (including a rejected RDS update) |
 | `runner (minor, profile)` | every PR and push to `main` | Runs §9.2 for one matrix entry; uploads the report |
-| `coverage` | after the runner jobs | Rebuilds `coverage.yaml` from this run's reports; fails if the committed file differs (§11.3) |
-| `release-check` | on a release PR and on tags | `GOWORK=off` checks (§11.4) |
+| `coverage` | after the runner jobs | `runner coverage` rebuilds `coverage.yaml` from this run's reports; fails if the committed file differs (§11.3) |
+| `release-check` | on every PR (checks only a release PR: one whose full diff changes `runner/go.mod` or `runner/go.sum`) and on tags `v*` and `runner/v*` | `GOWORK=off` checks (§11.4) |
 
-- Phase 1 matrix: (2.5, default). Phase 2: (2.3, 2.4, 2.5) × profiles that have cases.
-- GitHub Actions pinned by commit SHA; kind, Helm and Go versions pinned.
+- Phase 1 matrix: (2.5, default). The (minor, profile) cells live in `.github/runner-matrix.json`, which feeds the runner and admission jobs and the coverage job's `-expect` cells; a cell without a report fails coverage. Phase 2: (2.3, 2.4, 2.5) × profiles that have cases.
+- GitHub Actions pinned by commit SHA; kind and Helm pinned by version and SHA-256 (`.github/actions/kind-helm`); Go from `go.mod` (root jobs) and `runner/go.mod` (runner jobs).
 - A case change must be green on every minor in its range that CI covers.
 - A tag is created only when every workflow on the tagged commit passed.
 
@@ -405,7 +414,7 @@ The corpus records what each pinned release does. When that behaviour is an upst
 
 ### 11.3 Verified coverage (D-021)
 
-A case's `kgateway` range says where it **applies**. `coverage.yaml` says where it was **proven**: per case, the exact patches and profiles on which every request passed (or was `unprovable-declared`) in the CI run of that commit. The `coverage` job rebuilds the file from the reports and fails on any difference, so it cannot claim more than CI proved.
+A case's `kgateway` range says where it **applies**. `coverage.yaml` says where it was **proven**: per case, the exact patches and profiles on which every request passed (or was `unprovable-declared`) in the CI run of that commit. The `coverage` job rebuilds the file from the reports and fails on any difference, so it cannot claim more than CI proved. A case is listed only when every request that the corpus defines for the minor has exactly one result in the reports of that patch and profile, and each is `pass` or `unprovable-declared`; a missing, repeated, failed, unstable, setup-failed or skipped result leaves it out. Each report carries `corpusDigest`, a SHA-256 over the cases and the minor's expectations; a report from another corpus, another patch or overridden charts is an error. The rebuilt file has the same header comment and order as the committed one: cases by name, then patch and profile (D-033).
 
 - The loader's default selection for a minor returns only cases proven on that minor's pinned patch and the requested profile (default profile unless named). The root module embeds the pinned patches (`versions.yaml`), so coverage on another patch of the same minor does not count (D-028).
 - A separate call returns every case in range, each marked verified or not, for authors and diagnostics.
@@ -419,13 +428,13 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | New cases, changed expectations, new coverage, additive schema change | minor: `v0.2.0` |
 | Breaking schema change | new `schemaVersion` (`v1alpha2`); the loader reads both for at least one minor release |
 
-**Source builds.** A committed `go.work` joins the root and runner modules, so CI builds the runner against the corpus of the same commit. `runner/go.mod` never has a `replace` for the root module.
+**Source builds.** A committed `go.work` joins the root and runner modules, so CI builds the runner against the corpus of the same commit. `runner/go.mod` never has a `replace`, for the root module or any other: Go refuses a versioned `go install` of a module with one.
 
 **Release, in order:**
 1. Tag the root module `v0.y.z` on a commit where every workflow passed.
-2. In a release PR, set `runner/go.mod` to require root `v0.y.z`. `release-check` runs with `GOWORK=off`: it builds the runner from its own `go.mod`, and checks that `runner version` reports corpus `v0.y.z`.
+2. In a release PR, set `runner/go.mod` to require root `v0.y.z`. `release-check` runs with `GOWORK=off`: it builds the runner from its own `go.mod`, and checks that `runner version` reports corpus `v0.y.z`. On the runner tag it also checks that `runner/v0.y.z` requires root `v0.y.z`.
 3. Tag `runner/v0.y.z` on the merged release commit.
-4. `release-check` on the tags: a clean module outside the repo imports root `v0.y.z` and loads the cases; `go install .../runner/cmd/...@runner/v0.y.z` works and reports corpus `v0.y.z`.
+4. `release-check` on the tags: a clean module outside the repo imports root `v0.y.z` and loads the cases; `go install github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` (Go resolves the runner module's `v0.y.z` to the tag `runner/v0.y.z`) works and reports runner `v0.y.z` and corpus `v0.y.z`. The checks are in `.github/scripts/release-check.sh`.
 
 `v1.0.0` waits for the schema to leave alpha.
 
@@ -443,7 +452,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | `tie-creation-time` | authored | Full tie; the older route wins although its name sorts later | match; `gateway-api-core` |
 | `tie-creation-time-flip` | authored | Same routes, ages reversed: the winner flips | match; `gateway-api-core` |
 | `vhost-miss-no-fallthrough` | authored | A miss in the selected virtual host does not fall through to another listener; a control request proves the other route is live | no-match, match; `no-fallthrough` |
-| `same-port-wildcard-listener` | authored | On one port a host belongs to the most specific listener: a wildcard listener's route that names the exact listener's host does not compete there; a control proves it is live elsewhere (D-032). Applies from 2.4 (listener isolation). | match |
+| `same-port-wildcard-listener` | authored | On one port a host belongs to the most specific listener: a wildcard listener's route that names the exact listener's host does not compete there; a control proves it is live elsewhere (D-032). Applies from 2.4 (listener isolation). | match; `listener-isolation` |
 | `no-listener-port` | authored | Request to a port with no listener, with a control on a listening port | no-listener, match |
 | `delegation-basic` | e2e `basic.yaml` | Parent delegates to children by path | match, no-match |
 | `delegation-matcher-inheritance` | e2e `matcher_inheritance.yaml` | Child inherits parent matchers | match, no-match |
@@ -470,7 +479,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 | `delegation-multiple-delegates-per-rule` | authored | One parent rule with several delegation backendRefs. kgateway's own fixture for this shape arrived with kgateway#14914 (merged 2026-11-18), after the pinned tags. The case records what the pinned tags do, with a `note` linking #14914. |
 | `replacement-invalid-matcher` | replacement e2e `invalid-matcher.yaml` | An invalid matcher drops the rule; no replacement |
 | `replacement-invalid-policy` | replacement e2e `route-attached-invalid-policy.yaml` | A rule with an invalid policy is replaced (500) |
-| `hostname-specificity` | authored | 2.5 orders by route hostname before path; 2.3 and 2.4 do not (override) |
+| `hostname-specificity` | authored | 2.5 orders by route hostname before path; 2.3 and 2.4 do not (override). The description names the rule: core route-hostname precedence, the Extended `GatewayRouteHostnameIntersectionPrecedence`, or a kgateway-specific order (§4.1) |
 | `path-regex-order` | authored | Exact before regex before prefix; regexes not ordered by length |
 | `sort-steps-several-differ` | authored | Two entries differ in several sort steps; the first step decides |
 | `shadowed-rule` | authored | A fully shadowed rule never wins (consumers assert the shadowing) |

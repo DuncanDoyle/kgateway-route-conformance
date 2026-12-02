@@ -1,0 +1,46 @@
+# release-check of design §11.4, with GOWORK=off. It runs on every PR; the
+# script checks only a release PR, one that changes runner/go.mod or
+# runner/go.sum (CONTRIBUTING.md).
+name: release-check
+
+on:
+  pull_request:
+  push:
+    tags:
+      - "v*"
+      - "runner/v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  release-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history, so a PR's diff against its base is complete.
+          fetch-depth: 0
+      # The root tag check uses the root module's Go version, as a consumer would.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ startsWith(github.ref, 'refs/tags/v') && 'go.mod' || 'runner/go.mod' }}
+          cache: false
+      - name: Release PR
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/release-check.sh pr "$BASE_SHA" "$HEAD_SHA"
+      - name: Root module tag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: .github/scripts/release-check.sh root-tag "$GITHUB_REF_NAME"
+      - name: Runner module tag
+        if: ${{ startsWith(github.ref, 'refs/tags/runner/v') }}
+        run: .github/scripts/release-check.sh runner-tag "$GITHUB_REF_NAME"

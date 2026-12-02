@@ -1,0 +1,32 @@
+name: kind and helm
+description: Installs the pinned kind and helm binaries, checked by SHA-256, and raises the inotify limits for kind.
+runs:
+  using: composite
+  steps:
+    - name: Install kind and helm
+      shell: bash
+      env:
+        # kind must match runner/versions/<minor>.yaml; the runner checks it.
+        KIND_VERSION: v0.33.0
+        KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+        HELM_VERSION: v4.3.2
+        HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+      run: |
+        set -euo pipefail
+        bin="$RUNNER_TEMP/bin"
+        mkdir -p "$bin"
+        curl -fsSL -o "$bin/kind" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+        echo "${KIND_SHA256}  $bin/kind" | sha256sum -c -
+        chmod +x "$bin/kind"
+        curl -fsSL -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+        echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP"
+        mv "$RUNNER_TEMP/linux-amd64/helm" "$bin/helm"
+        echo "$bin" >> "$GITHUB_PATH"
+        "$bin/kind" version
+        "$bin/helm" version --short
+    - name: Raise inotify limits
+      shell: bash
+      run: |
+        sudo sysctl -w fs.inotify.max_user_watches=524288
+        sudo sysctl -w fs.inotify.max_user_instances=512

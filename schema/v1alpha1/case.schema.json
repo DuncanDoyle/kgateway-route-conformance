@@ -57,6 +57,7 @@
           "hostname-specificity",
           "replacement",
           "no-fallthrough",
+          "listener-isolation",
           "gateway-api-core",
           "chain-evidence"
         ]
