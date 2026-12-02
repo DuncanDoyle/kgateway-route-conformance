@@ -14,6 +14,7 @@ Rules a case must follow:
 - **The last write must change the route config of a port the case sends to.** The runner writes the HTTPRoutes last and waits until the proxy serves a new route config for a sent-to port (§9.4 step 4). A last write that changes none of them makes the gate time out. A case must also not end with a write that restores an earlier config.
 - **Do not send to the echo's own paths.** echo-basic v0.1.0 answers `/health`, `/status/`, `/retry/` and `/ws` itself, also after `//` is collapsed to `/`, and redirects `/status` and `/retry`. The loader rejects these paths (§4.5 check 10).
 - Set `gateway-api-core` only when a spec-only predictor must give the same answer (§4.1).
+- **Ages come from `creationOrder`, not from file order.** A case that depends on which object is older lists groups of objects as `Kind/namespace/name`, oldest first, and must list every HTTPRoute of the case. The runner creates the groups at least one second apart. `v1alpha1` accepts only HTTPRoute entries (§4.4).
 
 ## Adapt a kgateway test file
 

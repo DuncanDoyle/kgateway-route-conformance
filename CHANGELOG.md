@@ -20,7 +20,7 @@ To be released as `v0.1.0` and `runner/v0.1.0`.
 
 ### Added
 
-- Case format `v1alpha1` as JSON Schema (`schema/v1alpha1/case.schema.json`).
+- Case format `v1alpha1` as JSON Schema (`schema/v1alpha1/case.schema.json`). Tie cases set object ages with `creationOrder`: groups of `Kind/namespace/name` entries, created oldest first, at least one second apart. `v1alpha1` accepts only HTTPRoute entries.
 - Go loader (root module): validates the cases, embeds the corpus, and gives each request one effective expectation per minor, with an evidence class per field.
 - Reference runner (`runner/`, its own Go module): runs the cases on kind for one kgateway minor and profile and writes a report. Commands: `run`, `admission`, `coverage`, `version`.
 - 14 seed cases, all proven on kgateway v2.5.2 with the default profile.

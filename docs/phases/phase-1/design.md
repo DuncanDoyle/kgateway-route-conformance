@@ -22,7 +22,7 @@ Markers: "(user, 2026-11-28)" is a decision the owner made; "(parent's call, 202
 | D-007 | Settings are allow-listed `KGW_*` names; one install per settings profile | (our call) | §7 |
 | D-008 | HTTP listeners only in Phase 1 | (our call) | §4 |
 | D-009, D-014 | Public evidence contract: what the runner proves and what is declared only; optional backend expectation | (our call; review #1) | §5 |
-| D-010, D-020 | `createOrder`; in a case that uses it, every HTTPRoute is listed and every route timestamp is checked | (our call; review #7) | §4.4 |
+| D-010, D-020, D-034 | `creationOrder` (renamed in D-034; entries `Kind/namespace/name`); in a case that uses it, every HTTPRoute is listed and every route timestamp is checked | (our call; review #7) | §4.4 |
 | D-015 | Convergence gate on the same Pod that serves the traffic (supersedes D-011) | (our call; review #2) | §9.4 |
 | D-017 | Admission on the pinned CRDs is part of accepting a case | (our call; review #4) | §4.5, §10 |
 | D-018 | The target Gateway is part of the request; Phase 1 cases have one Gateway | (our call; review #5) | §4.2 |
@@ -107,7 +107,7 @@ CHANGELOG.md                       lists every expectation change (§11)
 | `features` | no | Tags for filtering, e.g. `delegation`, `matcher-inheritance`, `route-weight`, `hostname-specificity`, `replacement`, `no-fallthrough`, `listener-isolation`, `gateway-api-core`, `chain-evidence`. `listener-isolation`: the case needs the optional Gateway API feature `GatewayHTTPListenerIsolation` (kgateway 2.4 and later). |
 | `settings` | no | Controller settings as allow-listed `KGW_*` names and string values (§7). Empty means chart defaults. |
 | `resources` | yes | Files in the case directory, applied in this order |
-| `createOrder` | no | Groups of HTTPRoutes whose creation order matters (§4.4) |
+| `creationOrder` | no | Groups of objects, as `Kind/namespace/name`, created in this order, oldest first; only HTTPRoute in `v1alpha1` (§4.4) |
 | `nonForwarding` | no | Rules that do not forward to a backend, each with a response signature (§6.3) |
 | `requests` | yes | One or more requests (§4.2) |
 
@@ -174,11 +174,12 @@ requests:
 
 Values are illustrative; the real case comes from the cited file.
 
-### 4.4 `createOrder` and timestamps
+### 4.4 `creationOrder` and timestamps
 
-Tie cases depend on `creationTimestamp`, which has one-second resolution.
+Tie cases depend on `creationTimestamp`, which has one-second resolution. `creationOrder` orders objects, not files, by creation: groups are created in list order, at least one second apart, oldest first (D-034).
 
-- `createOrder` is a list of groups of HTTPRoutes, written `namespace/name`. **If a case has `createOrder`, every HTTPRoute in the case must be listed** (loader check). Only HTTPRoute timestamps take part in kgateway's tie-break; other objects are created first and get no ordering claim.
+- `creationOrder` is a list of groups of objects, each written `Kind/namespace/name`, such as `HTTPRoute/infra/z-root`. In `v1alpha1` the loader accepts only kind `HTTPRoute` and rejects any other kind (check 8). **If a case has `creationOrder`, every HTTPRoute in the case must be listed** (loader check). Only HTTPRoute timestamps take part in kgateway's route tie-break; other objects are created first and get no ordering claim.
+- The expected next kind is ListenerSet. Gateway API v1.7.0 merges a Gateway's listeners in this order: the Gateway's own listeners, then ListenerSets oldest first, then by namespace/name (`listenerset_types.go`). A case about that order needs ListenerSet ages. This repo makes no claim yet about how kgateway applies it; that is not verified. Entries already carry their kind, so adding a kind is an additive change.
 - Groups get strictly increasing timestamps; routes in one group should get equal timestamps.
 - The runner waits for the next whole second before each group. After creation it reads back the timestamps of **every** HTTPRoute in the case and checks the full relationship: strict order between groups, equality inside a group. If it does not hold, the runner deletes the case and retries up to 3 times, then reports `setup-failed` (never a pass).
 - For offline consumers the loader gives HTTPRoutes synthetic timestamps with the same relationships (group *i* at T0 + *i* seconds) and other objects T0 − 1 s.
@@ -195,7 +196,7 @@ The loader rejects a case when:
 5. Evidence is ambiguous and the request does not declare `unprovable`, or a request declares `unprovable` while its evidence is unique (§6.4).
 6. Two `nonForwarding` signatures overlap (§5.2).
 7. An expectation names a route, rule, listener or backend that is not in the case, or a rule index out of range; or a `backend` is not referenced by the expected rule.
-8. `createOrder` is present but misses an HTTPRoute, names a missing object, or names one twice.
+8. `creationOrder` names a kind other than HTTPRoute, or is present but misses an HTTPRoute, names a missing object, or names one twice.
 9. A `settings` key is `KGW_ENABLE_ROUTE_SOURCE_METADATA` (the runner sets it), or a known key has a value outside its list (§7). A well-formed `KGW_*` key the loader does not know skips the case as "needs a newer loader" (D-028).
 10. A request path starts with `/health`, `/status/`, `/retry/` or `/ws` after `//` is collapsed to `/`, or is a bare subtree root such as `/status`, which the echo redirects. The echo image answers these itself and collapses `//` before routing (`echo-basic/echo-basic.go` at `kubernetes-sigs/gateway-api-conformance-images` v0.1.0; D-032).
 11. Two overrides of one request name the same minor, an override names a minor outside the case's range, or has no `reason`.
@@ -325,7 +326,7 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 ### 9.3 Per case
 
 1. Create the case's namespaces, marker Services and echo Pods; wait until the echo Pods are ready.
-2. Apply every other resource except HTTPRoutes, wait for one ready proxy Pod, and read the gate baseline: counters and the route `version_info` of each sent-to port. Then apply the HTTPRoutes, in `createOrder` groups when present (§4.4); check timestamps. The HTTPRoutes are the case's last writes (D-031).
+2. Apply every other resource except HTTPRoutes, wait for one ready proxy Pod, and read the gate baseline: counters and the route `version_info` of each sent-to port. Then apply the HTTPRoutes, in `creationOrder` groups when present (§4.4); check timestamps. The HTTPRoutes are the case's last writes (D-031).
 3. Pass the convergence gate (§9.4).
 4. Send each request (§9.5) until it gives the same class and marker 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
 5. Delete the namespaces and wait until they are gone.
@@ -337,7 +338,7 @@ The gate proves that the configuration the proxy is serving includes the case. I
 1. **One serving Pod.** Exactly one ready proxy Pod exists for the Gateway. kgateway sets `replicas` only from GatewayParameters, so the default is one (checked on v2.5.2). The runner records its UID and container restart count. Gateway `Programmed=True` can come about 11 s before the Pod is ready (observed), so this step is needed.
 2. **Status.** The Gateway has `Programmed=True` with a current `observedGeneration`. Each HTTPRoute that kgateway writes status for has a parent status from kgateway with `observedGeneration` equal to its generation. A delegated child gets a parent status whose `parentRef` is the parent HTTPRoute (`Accepted`, `ResolvedRefs`, `kgateway.dev/Programmed`), also when it has no `parentRefs`. A child whose `parentRefs` exclude the parent gets none, so the gate does not wait for one (checked on v2.5.2). `Accepted=True` is not required: invalid routes are part of some cases.
 3. **Connected and nothing failed.** Through the Pod's admin port (19000), `control_plane.connected_state` is 1, and the LDS, RDS and CDS `update_rejected` and `update_failure` counters have not grown since the case started. `connected_state` alone is not enough: Envoy reports 1 while a reconnect is still pending (observed on v2.5.2 with xDS blocked; D-030).
-4. **The case's config is active.** In `/config_dump`: each port the case sends to has an active (not warming) listener, and its route configuration is present. At least one of those route configurations has a `last_updated` at or after the second of the case's last write (creation, or the latest `managedFields` time for an edit), and a `version_info` that differs from the value read before that write. The case's last write must change the route configuration of a port the case sends to; a write that changes none makes the gate time out. Ports used only by `no-listener` requests are not part of this step. Known limit: an earlier `createOrder` group whose update reaches the proxy late, in the same second as the final write, can look fresh (reviews/1.2-codex-r3.md #13). A route edit does not change the listener, so listener `last_updated` is not checked. `version_info` is a content hash, so a case must not end with a write that restores an earlier configuration (D-030). On kind the node and the API server share one clock; config arrived 0.4–0.6 s after the write (observed).
+4. **The case's config is active.** In `/config_dump`: each port the case sends to has an active (not warming) listener, and its route configuration is present. At least one of those route configurations has a `last_updated` at or after the second of the case's last write (creation, or the latest `managedFields` time for an edit), and a `version_info` that differs from the value read before that write. The case's last write must change the route configuration of a port the case sends to; a write that changes none makes the gate time out. Ports used only by `no-listener` requests are not part of this step. Known limit: an earlier `creationOrder` group whose update reaches the proxy late, in the same second as the final write, can look fresh (reviews/1.2-codex-r3.md #13). A route edit does not change the listener, so listener `last_updated` is not checked. `version_info` is a content hash, so a case must not end with a write that restores an earlier configuration (D-030). On kind the node and the API server share one clock; config arrived 0.4–0.6 s after the write (observed).
 5. **Backends ready.** In `/clusters`, the cluster of every marker that a `match` expectation names for this minor has at least one healthy endpoint, and the active route configuration for that port routes to it. This uses the expectations only as a precondition for sending: if an expected marker never appears, the gate times out and the case fails.
 6. **Quiet.** The `version_info` of those listeners and route configurations is unchanged across two reads 2 s apart.
 

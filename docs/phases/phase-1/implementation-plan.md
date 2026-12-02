@@ -14,7 +14,7 @@ One reviewable change per step, in order; each step ends with its tests green. N
 | Root `go.mod`, `embed.go` embedding `cases/`, `schema/` and `coverage.yaml`; committed `go.work` with the runner module | `go build ./...` passes in both modules |
 | Loader: decode, schema, the 12 checks of design §4.5 | One negative fixture per check (loader test data, not `cases/`) fails with a message naming the case and field |
 | Compatibility: unknown field or enum value skips the case with "needs a newer loader" (§4.6) | Two compatibility fixtures are reported as skipped; the rest of the load succeeds |
-| Object set: resources, Namespaces, marker Services (§6.1), synthetic timestamps (§4.4) | Unit test over a two-group `createOrder` case |
+| Object set: resources, Namespaces, marker Services (§6.1), synthetic timestamps (§4.4) | Unit test over a two-group `creationOrder` case |
 | One effective expectation per request and minor; evidence class per field (§5.1) | Unit test with a 2.5 override; overlapping overrides rejected |
 | Coverage: read `coverage.yaml`; default selection returns verified cases only (§11.3) | Unit test: an unverified case is absent by default and present, marked, in the full listing |
 
@@ -36,7 +36,7 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 |---|---|
 | `runner/` module; a version file per minor (patch, charts, Gateway API, echo digest, kind node image) | Values for 2.5 match design §8 |
 | Cluster setup per (minor, profile) with its own kubeconfig file | Runs locally and in CI; the default kubeconfig is untouched |
-| Case setup with `createOrder` and the full timestamp check (§4.4) | A two-route tie fixture gets the checked timestamps; a forced mismatch gives `setup-failed` after 3 tries |
+| Case setup with `creationOrder` and the full timestamp check (§4.4) | A two-route tie fixture gets the checked timestamps; a forced mismatch gives `setup-failed` after 3 tries |
 | Convergence gate (§9.4) with probe invalidation | Unit tests over recorded admin output: rejected RDS and a changed `version_info` block the gate. On kind: the stale-RDS fixture does not pass |
 | Send and classify (§5.2, §9.5); no redirects | Unit tests per class, plus overlap → `ambiguous` |
 | `no-listener` proof (§9.5) | On kind: a real no-listener request passes; a tunnel failure (Pod deleted mid-run) is `setup-failed` |
