@@ -229,7 +229,8 @@ func TestChecks(t *testing.T) {
 		{"06-signature-header-case.txtar", 0, "nonForwarding[0].signature.headers.location", "differ only by case"},
 		{"07-rule-out-of-range.txtar", 7, "requests[0].expect.rule.index", "route infra/prefix has 1 rules"},
 		{"07-backend-not-on-rule.txtar", 7, "requests[0].expect.backend", "infra/exact-r0 port 8000 is not referenced by the expected rule"},
-		{"08-create-order-missing.txtar", 8, "createOrder", "HTTPRoute infra/exact is missing"},
+		{"08-creation-order-missing.txtar", 8, "creationOrder", "HTTPRoute/infra/exact is missing"},
+		{"08-creation-order-kind.txtar", 8, "creationOrder[0][0]", "kind ListenerSet: creationOrder accepts only HTTPRoute in v1alpha1"},
 		{"09-settings.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-bad-value.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
 		{"09-runner-key-with-unknown.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
@@ -340,9 +341,9 @@ func TestNewerCasesSkipped(t *testing.T) {
 }
 
 // TestObjectSet covers the derived Namespaces, marker Services and synthetic
-// timestamps of a two-group createOrder case.
+// timestamps of a two-group creationOrder case.
 func TestObjectSet(t *testing.T) {
-	cs := mustCase(t, mustLoad(t, "valid.txtar"), "create-order")
+	cs := mustCase(t, mustLoad(t, "valid.txtar"), "creation-order")
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	type row struct {
 		kind, ns, name string
@@ -396,8 +397,8 @@ func TestObjectSet(t *testing.T) {
 	if route["creationTimestamp"] != "2026-01-01T00:00:01Z" {
 		t.Errorf("a-newer creationTimestamp = %v", route["creationTimestamp"])
 	}
-	if got := fmt.Sprint(cs.CreateOrder); got != "[[infra/b-older] [infra/a-newer]]" {
-		t.Errorf("createOrder = %s", got)
+	if got := fmt.Sprint(cs.CreationOrder); got != "[[HTTPRoute/infra/b-older] [HTTPRoute/infra/a-newer]]" {
+		t.Errorf("creationOrder = %s", got)
 	}
 }
 
@@ -456,7 +457,7 @@ func TestEvidence(t *testing.T) {
 		{"delegation-matcher-inheritance", "inherited-header", Evidence{
 			Outcome: EvidenceProven, Route: EvidenceProven, Rule: EvidenceProven, Backend: EvidenceProven, Chain: EvidenceDeclared}},
 		{"delegation-matcher-inheritance", "header-missing", Evidence{Outcome: EvidenceProven}},
-		{"create-order", "tie", Evidence{
+		{"creation-order", "tie", Evidence{
 			Outcome: EvidenceProven, Route: EvidenceProven, Rule: EvidenceProven, Backend: EvidenceProven, Listener: EvidenceDeclared}},
 		{"evidence", "shared", Evidence{
 			Outcome: EvidenceProven, Route: EvidenceDeclared, Rule: EvidenceDeclared, Backend: EvidenceDeclared}},
@@ -541,7 +542,7 @@ func TestDefaultSelection(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(c.Select("2.5", "")); !reflect.DeepEqual(got, []string{"create-order", "delegation-matcher-inheritance", "evidence", "per-minor"}) {
+	if got := names(c.Select("2.5", "")); !reflect.DeepEqual(got, []string{"creation-order", "delegation-matcher-inheritance", "evidence", "per-minor"}) {
 		t.Errorf("Select(2.5) = %v", got)
 	}
 	if got := names(c.Select("2.4", DefaultProfile)); !reflect.DeepEqual(got, []string{"per-minor"}) {
@@ -555,7 +556,7 @@ func TestDefaultSelection(t *testing.T) {
 		listed = append(listed, fmt.Sprintf("%s=%v", l.Case.Name, l.Verified))
 	}
 	// unverified has coverage on v2.5.1 only, which is not the pinned patch.
-	want := []string{"control-per-minor=false", "create-order=true", "delegation-matcher-inheritance=true",
+	want := []string{"control-per-minor=false", "creation-order=true", "delegation-matcher-inheritance=true",
 		"evidence=true", "per-minor=true", "unverified=false", "weighted=true"}
 	if !reflect.DeepEqual(listed, want) {
 		t.Errorf("List(2.5) = %v", listed)
@@ -577,8 +578,8 @@ func TestPinnedPatch(t *testing.T) {
 // expectations through returned values.
 func TestReturnedDataIsCopied(t *testing.T) {
 	c := mustLoad(t, "valid.txtar")
-	c.Coverage("create-order")[0].Patch = "v9.9.9"
-	if c.Coverage("create-order")[0].Patch != "v2.5.2" {
+	c.Coverage("creation-order")[0].Patch = "v9.9.9"
+	if c.Coverage("creation-order")[0].Patch != "v2.5.2" {
 		t.Error("Coverage returned shared data")
 	}
 	req := request(t, mustCase(t, c, "delegation-matcher-inheritance"), "inherited-header")

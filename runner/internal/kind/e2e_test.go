@@ -43,8 +43,8 @@ func TestFixturesLoad(t *testing.T) {
 		t.Fatalf("%d fixture cases, want 4", n)
 	}
 	tie, _ := c.Case("tie")
-	if len(tie.CreateOrder) != 2 || len(tie.CreateOrder[0]) != 2 {
-		t.Errorf("tie createOrder %v", tie.CreateOrder)
+	if len(tie.CreationOrder) != 2 || len(tie.CreationOrder[0]) != 2 {
+		t.Errorf("tie creationOrder %v", tie.CreationOrder)
 	}
 }
 
@@ -215,7 +215,7 @@ func testTieMismatch(t *testing.T, ctx context.Context, e *run.Engine, cl *Clust
 	}
 	ent := r.Requests[0]
 	t.Logf("tie with forced mismatch: %s %s", ent.Result, ent.Reason)
-	if ent.Result != report.SetupFailed || !strings.Contains(ent.Reason, "after 3 tries") || !strings.Contains(ent.Reason, "createOrder timestamps") {
+	if ent.Result != report.SetupFailed || !strings.Contains(ent.Reason, "after 3 tries") || !strings.Contains(ent.Reason, "creationOrder timestamps") {
 		t.Errorf("got %s %q", ent.Result, ent.Reason)
 	}
 }

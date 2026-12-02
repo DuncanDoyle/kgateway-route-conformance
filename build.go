@@ -67,7 +67,7 @@ const maxMarkersPerNamespace = 30
 // markerPortBase is the first echo container port of a namespace.
 const markerPortBase = 3000
 
-// syntheticT0 is the creation time of the first createOrder group.
+// syntheticT0 is the creation time of the first creationOrder group.
 var syntheticT0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func (b *builder) build() *Case {
@@ -86,7 +86,7 @@ func (b *builder) build() *Case {
 	b.checkGateways()
 	b.deriveMarkers()
 	b.checkNonForwarding()
-	b.checkCreateOrder()
+	b.checkCreationOrder()
 	cs.Profile = profileName(raw.Settings)
 	b.buildRequests()
 	b.checkControls()
@@ -282,32 +282,39 @@ func (s Signature) checkAgainstDefaults() string {
 	return fmt.Sprintf("status %d needs a header or body condition that a bare 404 and the replacement response do not meet", s.Status)
 }
 
-// checkCreateOrder applies check 8.
-func (b *builder) checkCreateOrder() {
-	if b.raw.CreateOrder == nil {
+// orderedKinds are the kinds creationOrder accepts in v1alpha1.
+var orderedKinds = []string{"HTTPRoute"}
+
+// checkCreationOrder applies check 8. Entries are "Kind/namespace/name"; the
+// schema checks their form.
+func (b *builder) checkCreationOrder() {
+	if b.raw.CreationOrder == nil {
 		return
 	}
-	seen := map[ObjectRef]bool{}
-	for i, group := range b.raw.CreateOrder {
-		var refs []ObjectRef
+	seen := map[KindRef]bool{}
+	for i, group := range b.raw.CreationOrder {
+		var refs []KindRef
 		for j, s := range group {
-			field := fmt.Sprintf("createOrder[%d][%d]", i, j)
-			ns, name, _ := strings.Cut(s, "/")
-			ref := ObjectRef{Namespace: ns, Name: name}
+			field := fmt.Sprintf("creationOrder[%d][%d]", i, j)
+			kind, rest, _ := strings.Cut(s, "/")
+			ns, name, _ := strings.Cut(rest, "/")
+			ref := KindRef{Kind: kind, ObjectRef: ObjectRef{Namespace: ns, Name: name}}
 			switch {
-			case b.routes[ref] == nil:
-				b.errs.add(8, field, fmt.Sprintf("HTTPRoute %s is not in the case", s))
+			case !slices.Contains(orderedKinds, kind):
+				b.errs.add(8, field, fmt.Sprintf("kind %s: creationOrder accepts only %s in v1alpha1", kind, strings.Join(orderedKinds, ", ")))
+			case b.routes[ref.ObjectRef] == nil:
+				b.errs.add(8, field, fmt.Sprintf("%s is not in the case", s))
 			case seen[ref]:
-				b.errs.add(8, field, fmt.Sprintf("HTTPRoute %s is named twice", s))
+				b.errs.add(8, field, fmt.Sprintf("%s is named twice", s))
 			}
 			seen[ref] = true
 			refs = append(refs, ref)
 		}
-		b.out.CreateOrder = append(b.out.CreateOrder, refs)
+		b.out.CreationOrder = append(b.out.CreationOrder, refs)
 	}
 	for _, ref := range b.routeOrder {
-		if !seen[ref] {
-			b.errs.add(8, "createOrder", fmt.Sprintf("HTTPRoute %s is missing; a case with createOrder lists every HTTPRoute", ref))
+		if r := (KindRef{Kind: "HTTPRoute", ObjectRef: ref}); !seen[r] {
+			b.errs.add(8, "creationOrder", fmt.Sprintf("%s is missing; a case with creationOrder lists every HTTPRoute", r))
 		}
 	}
 }
@@ -741,9 +748,9 @@ func (b *builder) buildObjects() {
 	for _, ref := range b.routeOrder {
 		routeTime[ref] = syntheticT0
 	}
-	for i, group := range b.out.CreateOrder {
+	for i, group := range b.out.CreationOrder {
 		for _, ref := range group {
-			routeTime[ref] = syntheticT0.Add(time.Duration(i) * time.Second)
+			routeTime[ref.ObjectRef] = syntheticT0.Add(time.Duration(i) * time.Second)
 		}
 	}
 

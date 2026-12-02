@@ -4,10 +4,10 @@ description: The routes of delegated-vs-standalone-tie with the root and standal
 kgateway: {min: "2.3"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]
-createOrder:
-  - [infra/a-standalone]
-  - [infra/z-root]
-  - [team1/child]
+creationOrder:
+  - [HTTPRoute/infra/a-standalone]
+  - [HTTPRoute/infra/z-root]
+  - [HTTPRoute/team1/child]
 requests:
   - name: standalone-older-wins
     request: {port: 8080, host: example.com, path: /shop/cart}

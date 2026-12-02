@@ -1,11 +1,11 @@
 schemaVersion: v1alpha1
 name: tie
-description: Runner test case with a createOrder tie; with equal timestamps the route first by namespace and name wins.
+description: Runner test case with a creationOrder tie; with equal timestamps the route first by namespace and name wins.
 kgateway: {min: "2.5"}
 resources: [resources.yaml]
-createOrder:
-  - [infra/first, infra/second]
-  - [infra/third]
+creationOrder:
+  - [HTTPRoute/infra/first, HTTPRoute/infra/second]
+  - [HTTPRoute/infra/third]
 requests:
   - name: tie
     request: {port: 8080, host: example.com, path: /t}

@@ -4,10 +4,10 @@ description: A delegated entry and a standalone entry tie on every match step; t
 kgateway: {min: "2.3"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]
-createOrder:
-  - [infra/z-root]
-  - [infra/a-standalone]
-  - [team1/child]
+creationOrder:
+  - [HTTPRoute/infra/z-root]
+  - [HTTPRoute/infra/a-standalone]
+  - [HTTPRoute/team1/child]
 requests:
   - name: root-age-decides
     request: {port: 8080, host: example.com, path: /shop/cart}

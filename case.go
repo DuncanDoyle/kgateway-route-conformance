@@ -27,8 +27,9 @@ type Case struct {
 	Objects []Object
 	// Markers are the echo backends the case's rules forward to.
 	Markers []Marker
-	// CreateOrder holds the HTTPRoute groups whose creation order matters; nil if none.
-	CreateOrder [][]ObjectRef
+	// CreationOrder holds the groups of objects whose creation order matters,
+	// oldest first; nil if none. In v1alpha1 every entry is an HTTPRoute.
+	CreationOrder [][]KindRef
 	// NonForwarding lists the rules identified by a response signature.
 	NonForwarding []NonForwarding
 	// Requests are the case's requests in file order.
@@ -64,6 +65,15 @@ type ObjectRef struct {
 // String returns "namespace/name".
 func (r ObjectRef) String() string { return r.Namespace + "/" + r.Name }
 
+// KindRef names a namespaced object with its kind.
+type KindRef struct {
+	Kind string
+	ObjectRef
+}
+
+// String returns "Kind/namespace/name", the form used in creationOrder.
+func (r KindRef) String() string { return r.Kind + "/" + r.ObjectRef.String() }
+
 // RuleRef names a rule of an HTTPRoute. Index is always set; Name is set when the rule has one.
 type RuleRef struct {
 	Index int
@@ -96,7 +106,7 @@ type Object struct {
 	Origin          Origin
 	// File is the resource file the object came from; empty for derived objects.
 	File string
-	// CreationTimestamp is synthetic: HTTPRoutes in createOrder group i get T0+i
+	// CreationTimestamp is synthetic: HTTPRoutes in creationOrder group i get T0+i
 	// seconds, other HTTPRoutes T0, and all other objects T0-1s.
 	CreationTimestamp time.Time
 	// Content is the full object as decoded YAML, with metadata.creationTimestamp set.

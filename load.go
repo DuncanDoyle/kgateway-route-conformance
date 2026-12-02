@@ -22,7 +22,7 @@ type rawCase struct {
 	Features      []string           `yaml:"features"`
 	Settings      map[string]string  `yaml:"settings"`
 	Resources     []string           `yaml:"resources"`
-	CreateOrder   [][]string         `yaml:"createOrder"`
+	CreationOrder [][]string         `yaml:"creationOrder"`
 	NonForwarding []rawNonForwarding `yaml:"nonForwarding"`
 	Requests      []rawRequest       `yaml:"requests"`
 }

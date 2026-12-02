@@ -68,7 +68,7 @@ type caseEnv struct {
 	serving *corev1.Pod
 }
 
-// SetupCase applies c (design §9.3 steps 1–2). When the createOrder timestamps
+// SetupCase applies c (design §9.3 steps 1–2). When the creationOrder timestamps
 // do not hold, it deletes the case and tries again, up to three times.
 func (cl *Cluster) SetupCase(ctx context.Context, c *rc.Case) (run.CaseEnv, error) {
 	var last error
@@ -108,8 +108,8 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 		case o.Kind == "HTTPRoute":
 			ref := rc.ObjectRef{Namespace: o.Namespace, Name: o.Name}
 			routes[ref] = u
-			if len(c.CreateOrder) == 0 {
-				// Without createOrder the routes keep their resource order, one write each.
+			if len(c.CreationOrder) == 0 {
+				// Without creationOrder the routes keep their resource order, one write each.
 				routeOrder = append(routeOrder, []rc.ObjectRef{ref})
 			}
 		default:
@@ -144,9 +144,9 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 		return env, err
 	}
 	env.base.LastWrite = time.Time{}
-	ordered := len(c.CreateOrder) > 0
+	ordered := len(c.CreationOrder) > 0
 	if ordered {
-		routeOrder = c.CreateOrder
+		routeOrder = routeGroups(c.CreationOrder)
 	}
 	for gi, g := range routeOrder {
 		if gi == len(routeOrder)-1 {
@@ -171,7 +171,7 @@ func (cl *Cluster) setupOnce(ctx context.Context, c *rc.Case) (*caseEnv, error) 
 	return env, env.checkTimestamps(ctx, routes)
 }
 
-// checkTimestamps reads back every HTTPRoute's timestamp and checks createOrder.
+// checkTimestamps reads back every HTTPRoute's timestamp and checks creationOrder.
 func (env *caseEnv) checkTimestamps(ctx context.Context, routes map[rc.ObjectRef]*unstructured.Unstructured) error {
 	created := map[rc.ObjectRef]time.Time{}
 	var log []routeTime
@@ -190,10 +190,10 @@ func (env *caseEnv) checkTimestamps(ctx context.Context, routes map[rc.ObjectRef
 		env.cl.checked = map[string][]routeTime{}
 	}
 	env.cl.checked[env.c.Name] = log
-	if len(env.c.CreateOrder) == 0 {
+	if len(env.c.CreationOrder) == 0 {
 		return nil
 	}
-	return checkOrder(env.c.CreateOrder, created)
+	return checkOrder(routeGroups(env.c.CreationOrder), created)
 }
 
 func compareRefs(a, b rc.ObjectRef) int {

@@ -38,7 +38,7 @@ type ClusterConfig struct {
 // Cluster is one cluster with kgateway installed. Close deletes it.
 type Cluster interface {
 	// SetupCase applies a case (design §9.3 steps 1–2): namespaces, marker
-	// Services and echo Pods, then the resources and createOrder groups with the
+	// Services and echo Pods, then the resources and creationOrder groups with the
 	// timestamp check. It records the gate baseline before the case's last write.
 	SetupCase(ctx context.Context, c *rc.Case) (CaseEnv, error)
 	Close(ctx context.Context) error
