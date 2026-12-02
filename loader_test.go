@@ -235,6 +235,8 @@ func TestChecks(t *testing.T) {
 		{"09-bad-value.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
 		{"09-runner-key-with-unknown.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-runner-key-with-unknown-scheme.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
+		{"09-runner-key-with-version-like-key.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
+		{"09-runner-key-with-decode-error.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-runner-key-with-unknown-order-kind.txtar", 9, "settings.KGW_ENABLE_ROUTE_SOURCE_METADATA", "the runner sets this key"},
 		{"09-bad-value-with-unknown.txtar", 9, "settings.KGW_WEIGHTED_ROUTE_PRECEDENCE", `value "yes" is not one of true, false`},
 		{"10-reserved-path.txtar", 10, "requests[0].request.path", "/status/"},

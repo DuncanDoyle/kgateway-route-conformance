@@ -9,7 +9,6 @@ import (
 	"math"
 	"path"
 	"slices"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -107,37 +106,42 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	if err != nil {
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
+	// Check 9 runs first, on settings read straight from the document, so no
+	// schema result, typed decode or skip can hide it. Only a newer schemaVersion
+	// comes before it (D-029). A check 9 rejection rules out every skip, and the
+	// case's other rejections join it.
+	h := readHead(doc)
+	errs := &caseErrors{caseName: dirName}
+	if !h.newerVersion {
+		checkSettings(errs, h.settings)
+	}
+	rejected := len(errs.list) > 0
 	res, err := validateSchema(dirName, doc)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(res.invalid) > 0 {
-		errs := &caseErrors{caseName: dirName}
 		for _, e := range res.invalid {
 			errs.list = append(errs.list, e)
 		}
 		return nil, nil, errs.err()
 	}
-	// An unknown schemaVersion skips the case whatever else it holds (D-029).
-	if slices.ContainsFunc(res.unknown, func(f string) bool { return strings.HasPrefix(f, "schemaVersion:") }) {
+	if h.newerVersion {
 		return nil, &Skip{Case: dirName, Fields: res.unknown}, nil
 	}
 	var raw rawCase
 	if err := decodeOne(data, &raw); err != nil {
-		if len(res.unknown) > 0 {
+		if len(res.unknown) > 0 && !rejected {
 			return nil, &Skip{Case: dirName, Fields: res.unknown}, nil
 		}
-		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
+		errs.list = append(errs.list, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()})
+		return nil, nil, errs.err()
 	}
-	// Check 9 runs before any other skip: its rejections win over an unknown
-	// field or value, setting or creationOrder kind, and without those they
-	// join the builder's errors.
-	b := &builder{fsys: fsys, dir: dir, raw: &raw, errs: &caseErrors{caseName: dirName}}
-	checkSettings(b.errs, raw.Settings)
+	b := &builder{fsys: fsys, dir: dir, raw: &raw, errs: errs}
 	unknown := slices.Concat(res.unknown, unknownSettings(raw.Settings), unknownOrderKinds(raw.CreationOrder))
 	if len(unknown) > 0 {
-		if err := b.errs.err(); err != nil {
-			return nil, nil, err
+		if rejected {
+			return nil, nil, errs.err()
 		}
 		return nil, &Skip{Case: dirName, Fields: unknown}, nil
 	}
@@ -228,4 +232,35 @@ func (e *caseErrors) err() error {
 		return e.list[0]
 	}
 	return errors.Join(e.list...)
+}
+
+// schemaVersion is the case format this loader reads.
+const schemaVersion = "v1alpha1"
+
+// head is what the loader reads from a case before the schema: whether the
+// schemaVersion is newer, and the settings with string values.
+type head struct {
+	newerVersion bool
+	settings     map[string]string
+}
+
+// readHead reads the exact top-level keys schemaVersion and settings from a
+// decoded case.yaml and ignores everything else, so no other content can
+// change the result. A settings value that is not a string is left out; the
+// schema rejects it.
+func readHead(doc any) head {
+	m, _ := doc.(map[string]any)
+	var h head
+	if v, ok := m["schemaVersion"].(string); ok && v != schemaVersion {
+		h.newerVersion = true
+	}
+	if s, ok := m["settings"].(map[string]any); ok {
+		h.settings = map[string]string{}
+		for k, v := range s {
+			if str, ok := v.(string); ok {
+				h.settings[k] = str
+			}
+		}
+	}
+	return h
 }
