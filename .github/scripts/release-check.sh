@@ -63,7 +63,10 @@ pr)
   base=${2:?base sha}
   head=${3:?head sha}
   # Uses the full PR diff; a workflow path filter sees only the first 300 files.
-  if ! git -C "$repo" diff --name-only "$base...$head" | grep -qxE 'runner/go\.(mod|sum)'; then
+  # No rename detection, so a rename or delete of either file counts too.
+  changed=$(git -C "$repo" diff --no-renames --name-only "$base...$head" -- runner/go.mod runner/go.sum) ||
+    fail "git diff $base...$head failed"
+  if [ -z "$changed" ]; then
     echo "::notice::This PR does not change runner/go.mod or runner/go.sum, so it is not a release PR. Nothing to check."
     exit 0
   fi
