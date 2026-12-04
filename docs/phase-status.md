@@ -20,7 +20,7 @@ Status: design and plan approved (2026-11-29). Steps 1.1 (#3), 1.2 (#4), 1.3 (#5
 - [x] Q6 Plan step 1.4 — CI, docs, PR #5 follow-ups (D-033; reviews 1.4-codex, -r2, -r3, -r4), merged as #6 (2026-12-02)
 - [x] Q6a Rename `createOrder` to `creationOrder` with `Kind/namespace/name` entries (D-034; reviews creation-order-codex, -r2, -r3), merged as #7 (2026-12-02)
 - [ ] Q6b Pre-release fixes: README "Using the cases", release-check consumer and runner tests, CHANGELOG, status docs (D-035) ← CURRENT
-- [ ] Q7 Cross-model phase review of `git diff <base>..HEAD` → `reviews/phase-codex.md`, with triage; accepted findings fixed or tracked
+- [x] Q7 Cross-model phase review of `git diff <base>..HEAD` → `reviews/phase-codex.md`, with triage; accepted findings fixed or tracked — reviews/phase-codex.md, -r2 … -r5 (triaged; 9 fixed)
 - [ ] Q8 Pre-release PR: release gate on the candidate (pre-release check, freeze, every CI workflow green on the SHA)
 - [ ] Q9 Owner approves; tag root `v0.1.0`; `release-check` on the tag passes
 - [ ] Q10 Release PR: `runner/go.mod` requires root `v0.1.0`; merged with green CI
@@ -31,7 +31,7 @@ Status: design and plan approved (2026-11-29). Steps 1.1 (#3), 1.2 (#4), 1.3 (#5
 - [ ] tests/vet pass (observed)
 - [ ] all queue items done or deferred
 - [x] design+plan cross-model review + triage: docs/phases/phase-1/reviews/design-codex.md
-- [ ] phase cross-model review + triage: docs/phases/phase-1/reviews/phase-codex.md
+- [x] phase cross-model review + triage: docs/phases/phase-1/reviews/phase-codex.md (+ r2–r5)
 - [ ] decisions.md / design / plan in sync with code
 - [ ] phase-1-complete.md written, roadmap updated, tracked items closed
 
