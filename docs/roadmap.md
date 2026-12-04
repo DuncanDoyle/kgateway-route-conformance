@@ -1,6 +1,6 @@
 # kgateway-route-conformance — Roadmap
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-04
 Program: [kgateway-tooling](https://github.com/DuncanDoyle/kgateway-tooling/blob/main/program.md) (this repo is the provider of a proposed edge, not yet registered)
 Advisor: none
 
@@ -11,7 +11,7 @@ A neutral, versioned set of request-level cases that states how kgateway compose
 ## Phases
 
 ### Phase 1 — Schema, loader, runner and first cases on one minor
-**Status:** Design revised after the cross-model review; awaiting owner approval
+**Status:** In progress. Design and plan approved (2026-11-29). Steps 1.1–1.4 merged (#3–#6), and the `creationOrder` rename (#7, D-034). Next: the phase review, then the release gate and the `v0.1.0` / `runner/v0.1.0` tags (D-035).
 **Docs:** `docs/phases/phase-1/`
 
 The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 14 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
