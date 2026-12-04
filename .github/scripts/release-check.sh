@@ -76,10 +76,14 @@ pr)
     exit 0
   fi
   check_build
+  # The runner's own tests, built against the required root version.
+  go -C "$repo/runner" test ./...
   ;;
 root-tag)
   tag=${2:?tag}
-  # A clean module outside the repo imports the tag and loads its cases.
+  # A clean module outside the repo imports the tag, loads its cases, and checks
+  # that Select("2.5", default) returns exactly the cases the tag's coverage.yaml
+  # lists for the 2.5 pin in the tag's versions.yaml, with nothing skipped.
   mod="$work/consumer"
   rm -rf "$mod"
   mkdir -p "$mod"
@@ -89,26 +93,72 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"go.yaml.in/yaml/v3"
 )
 
 func main() {
-	c, err := rc.Load()
-	if err != nil {
+	if err := check(os.Args[1]); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	if len(c.Cases()) == 0 || len(c.Skipped()) > 0 {
-		fmt.Printf("%d cases, %d skipped\n", len(c.Cases()), len(c.Skipped()))
-		os.Exit(1)
+}
+
+// check compares Select("2.5", default) with coverage.yaml and versions.yaml
+// read as plain files from the tagged module in dir.
+func check(dir string) error {
+	c, err := rc.Load()
+	if err != nil {
+		return err
 	}
-	fmt.Printf("loaded %d cases\n", len(c.Cases()))
+	if len(c.Skipped()) > 0 {
+		return fmt.Errorf("%d skipped cases: %v", len(c.Skipped()), c.Skipped())
+	}
+	var versions struct {
+		Minors map[string]string `yaml:"minors"`
+	}
+	var coverage struct {
+		Cases map[string][]struct{ Patch, Profile string } `yaml:"cases"`
+	}
+	for file, out := range map[string]any{"versions.yaml": &versions, "coverage.yaml": &coverage} {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			return err
+		}
+		if err := yaml.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+	}
+	pin := versions.Minors["2.5"]
+	var want []string
+	for name, vs := range coverage.Cases {
+		if slices.ContainsFunc(vs, func(v struct{ Patch, Profile string }) bool {
+			return v.Patch == pin && v.Profile == rc.DefaultProfile
+		}) {
+			want = append(want, name)
+		}
+	}
+	slices.Sort(want)
+	var got []string
+	for _, cs := range c.Select("2.5", rc.DefaultProfile) {
+		got = append(got, cs.Name)
+	}
+	if len(want) == 0 || !slices.Equal(got, want) {
+		return fmt.Errorf("Select(2.5, default) = %v, coverage.yaml lists %v for %s", got, want, pin)
+	}
+	fmt.Printf("loaded %d cases; Select(2.5, default) returns the %d that coverage.yaml lists for %s\n", len(c.Cases()), len(got), pin)
+	return nil
 }
 EOF
   go -C "$mod" mod init example.com/consumer
   retry go -C "$mod" get "$root@$tag"
-  go -C "$mod" run .
+  # The yaml module is already in the build list as a dependency of the root.
+  go -C "$mod" mod tidy
+  dir=$(go -C "$mod" list -m -f '{{.Dir}}' "$root")
+  go -C "$mod" run . "$dir"
   ;;
 runner-tag)
   tag=${2:?tag}
