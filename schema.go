@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+	"go.yaml.in/yaml/v3"
 )
 
 const schemaPath = "schema/v1alpha1/case.schema.json"
@@ -32,31 +32,79 @@ var compiledSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
 	return c.Compile(schemaPath)
 })
 
-// forbidden maps a field name to the enum value v1alpha1 never accepts there, so a
-// newer loader rejects it too.
-var forbidden = map[string]string{"method": "HEAD"}
+// forbiddenValue is a value v1alpha1 never accepts at one field, so a newer
+// loader rejects it too (D-029). Path is the field's instance path; "*" is any
+// array index.
+type forbiddenValue struct {
+	path  []string
+	value string
+}
 
-// forbiddenValues walks a decoded case.yaml and returns an error for every field
-// that holds its [forbidden] value. D-029 rejects these whatever the
-// schemaVersion, also where the schema cannot run.
-func forbiddenValues(caseName string, v any, loc []string) []*CaseError {
-	var out []*CaseError
-	switch t := v.(type) {
-	case map[string]any:
-		for _, k := range slices.Sorted(maps.Keys(t)) {
-			at := append(slices.Clone(loc), k)
-			if got, ok := t[k].(string); ok && got == forbidden[k] && got != "" {
-				out = append(out, &CaseError{Case: caseName, Field: fieldPath(at), Message: fmt.Sprintf("value %q is not allowed in v1alpha1", got)})
-				continue
-			}
-			out = append(out, forbiddenValues(caseName, t[k], at)...)
+// forbidden lists the values D-029 rejects whatever the schemaVersion: the
+// request method HEAD, which the schema's request.method enum leaves out.
+var forbidden = []forbiddenValue{{path: []string{"requests", "*", "request", "method"}, value: "HEAD"}}
+
+// isForbidden reports whether got at the instance location loc is a [forbidden] value.
+func isForbidden(loc []string, got string) bool {
+	return slices.ContainsFunc(forbidden, func(f forbiddenValue) bool {
+		return f.value == got && pathMatches(f.path, loc)
+	})
+}
+
+// pathMatches reports whether loc is pattern, with "*" matching any array index.
+func pathMatches(pattern, loc []string) bool {
+	if len(pattern) != len(loc) {
+		return false
+	}
+	for i, p := range pattern {
+		if _, err := strconv.Atoi(loc[i]); p == "*" && err == nil {
+			continue
 		}
-	case []any:
-		for i, e := range t {
-			out = append(out, forbiddenValues(caseName, e, append(slices.Clone(loc), strconv.Itoa(i)))...)
+		if p != loc[i] {
+			return false
 		}
 	}
+	return true
+}
+
+// forbiddenValues finds the [forbidden] values in a case.yaml by walking its YAML
+// nodes along each forbidden path, before any JSON conversion, so a newer case
+// whose values have no JSON form, or whose maps have non-string keys, is still
+// checked (D-029).
+func forbiddenValues(caseName string, data []byte) []*CaseError {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
+		return nil
+	}
+	var out []*CaseError
+	for _, f := range forbidden {
+		walkPath(doc.Content[0], f.path, nil, func(loc []string, n *yaml.Node) {
+			if n.Kind == yaml.ScalarNode && n.Tag == "!!str" && n.Value == f.value {
+				out = append(out, &CaseError{Case: caseName, Field: fieldPath(loc), Message: fmt.Sprintf("value %q is not allowed in v1alpha1", n.Value)})
+			}
+		})
+	}
 	return out
+}
+
+// walkPath calls fn for each node at path under n; "*" visits every sequence item.
+func walkPath(n *yaml.Node, path, loc []string, fn func([]string, *yaml.Node)) {
+	if len(path) == 0 {
+		fn(loc, n)
+		return
+	}
+	switch {
+	case path[0] == "*" && n.Kind == yaml.SequenceNode:
+		for i, c := range n.Content {
+			walkPath(c, path[1:], append(slices.Clone(loc), strconv.Itoa(i)), fn)
+		}
+	case n.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if k := n.Content[i]; k.Kind == yaml.ScalarNode && k.Value == path[0] {
+				walkPath(n.Content[i+1], path[1:], append(slices.Clone(loc), path[0]), fn)
+			}
+		}
+	}
 }
 
 // schemaResult sorts schema failures into unknown (newer loader) and invalid.
@@ -95,8 +143,7 @@ func validateSchema(caseName string, doc any) (schemaResult, error) {
 			continue
 		case *kind.Enum:
 			got, ok := k.Got.(string)
-			bad, isForbidden := forbidden[leaf.InstanceLocation[len(leaf.InstanceLocation)-1]]
-			if ok && isForbidden && bad == got {
+			if ok && isForbidden(leaf.InstanceLocation, got) {
 				res.invalid = append(res.invalid, &CaseError{Case: caseName, Field: loc, Message: fmt.Sprintf("value %q is not allowed in v1alpha1", got)})
 				continue
 			}

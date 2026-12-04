@@ -170,6 +170,19 @@ func TestNewerVersionWithNonJSONValueSkipped(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
 		t.Errorf("v1alpha2 with HEAD and a date: err = %v", err)
 	}
+	// Only the request's method field is checked: a header named method is fine.
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}",
+		"{method: GET, headers: {method: HEAD}, port: 8080, host: example.com, path: /zzz}", 1))
+	if c, err := LoadFS(fsys); err != nil || len(c.Skipped()) != 1 {
+		t.Errorf("v1alpha2 with a header named method: err = %v", err)
+	}
+	// A non-string key in the request mapping does not hide the method.
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}",
+		"{1: x, method: HEAD, port: 8080, host: example.com, path: /zzz}", 1))
+	_, err = LoadFS(fsys)
+	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+		t.Errorf("v1alpha2 with HEAD next to a numeric key: err = %v", err)
+	}
 }
 
 // TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without
