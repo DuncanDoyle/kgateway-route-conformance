@@ -105,7 +105,7 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	// The head is read before the JSON conversion, so a newer case whose new
 	// fields hold values JSON cannot (an unquoted date) is still skipped (D-029).
 	h := readHead(doc)
-	forbid := forbiddenValues(dirName, data)
+	forbid := forbiddenValues(dirName, doc)
 	doc, err = jsonValue(doc)
 	if err != nil {
 		if h.newerVersion {

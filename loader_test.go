@@ -183,6 +183,18 @@ func TestNewerVersionWithNonJSONValueSkipped(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
 		t.Errorf("v1alpha2 with HEAD next to a numeric key: err = %v", err)
 	}
+	// An alias or a merge key does not hide the method either.
+	for name, c := range map[string]struct{ anchor, request string }{
+		"alias": {"verbs: {head: &verb HEAD}", "{method: *verb, port: 8080, host: example.com, path: /zzz}"},
+		"merge": {"shared: &req {method: HEAD}", "{<<: *req, port: 8080, host: example.com, path: /zzz}"},
+	} {
+		d := strings.Replace(data, "validFrom: 2026-12-01", "validFrom: 2026-12-01\n"+c.anchor, 1)
+		fsys[f].Data = []byte(strings.Replace(d, "{port: 8080, host: example.com, path: /zzz}", c.request, 1))
+		_, err = LoadFS(fsys)
+		if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+			t.Errorf("v1alpha2 with HEAD by %s: err = %v", name, err)
+		}
+	}
 }
 
 // TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without

@@ -11,7 +11,6 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
-	"go.yaml.in/yaml/v3"
 )
 
 const schemaPath = "schema/v1alpha1/case.schema.json"
@@ -67,42 +66,44 @@ func pathMatches(pattern, loc []string) bool {
 	return true
 }
 
-// forbiddenValues finds the [forbidden] values in a case.yaml by walking its YAML
-// nodes along each forbidden path, before any JSON conversion, so a newer case
-// whose values have no JSON form, or whose maps have non-string keys, is still
-// checked (D-029).
-func forbiddenValues(caseName string, data []byte) []*CaseError {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
-		return nil
-	}
+// forbiddenValues finds the [forbidden] values in a case.yaml as the YAML decoder
+// returned it, before any JSON conversion. The decoder has already resolved
+// aliases and merge keys, and keeps dates and non-string keys, so a newer case
+// whose values have no JSON form is still checked (D-029).
+func forbiddenValues(caseName string, doc any) []*CaseError {
 	var out []*CaseError
 	for _, f := range forbidden {
-		walkPath(doc.Content[0], f.path, nil, func(loc []string, n *yaml.Node) {
-			if n.Kind == yaml.ScalarNode && n.Tag == "!!str" && n.Value == f.value {
-				out = append(out, &CaseError{Case: caseName, Field: fieldPath(loc), Message: fmt.Sprintf("value %q is not allowed in v1alpha1", n.Value)})
+		walkPath(doc, f.path, nil, func(loc []string, v any) {
+			if got, ok := v.(string); ok && got == f.value {
+				out = append(out, &CaseError{Case: caseName, Field: fieldPath(loc), Message: fmt.Sprintf("value %q is not allowed in v1alpha1", got)})
 			}
 		})
 	}
 	return out
 }
 
-// walkPath calls fn for each node at path under n; "*" visits every sequence item.
-func walkPath(n *yaml.Node, path, loc []string, fn func([]string, *yaml.Node)) {
+// walkPath calls fn for each value at path under v; "*" visits every list item.
+// Maps may have string or other keys; only a string key matches a path segment.
+func walkPath(v any, path, loc []string, fn func([]string, any)) {
 	if len(path) == 0 {
-		fn(loc, n)
+		fn(loc, v)
 		return
 	}
-	switch {
-	case path[0] == "*" && n.Kind == yaml.SequenceNode:
-		for i, c := range n.Content {
-			walkPath(c, path[1:], append(slices.Clone(loc), strconv.Itoa(i)), fn)
-		}
-	case n.Kind == yaml.MappingNode:
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if k := n.Content[i]; k.Kind == yaml.ScalarNode && k.Value == path[0] {
-				walkPath(n.Content[i+1], path[1:], append(slices.Clone(loc), path[0]), fn)
+	next := func(c any, seg string) { walkPath(c, path[1:], append(slices.Clone(loc), seg), fn) }
+	switch t := v.(type) {
+	case []any:
+		if path[0] == "*" {
+			for i, c := range t {
+				next(c, strconv.Itoa(i))
 			}
+		}
+	case map[string]any:
+		if c, ok := t[path[0]]; ok {
+			next(c, path[0])
+		}
+	case map[any]any:
+		if c, ok := t[path[0]]; ok {
+			next(c, path[0])
 		}
 	}
 }
