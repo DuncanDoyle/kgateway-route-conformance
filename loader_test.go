@@ -293,6 +293,7 @@ func TestChainChecks(t *testing.T) {
 		{"07-chain-unnamed.txtar", 7, "requests[0].expect.chain[0]", "every parent entry names its rule"},
 		{"07-chain-rule.txtar", 7, "requests[0].expect.chain[0]", "rule 2 of infra/root does not delegate to apps/leaf"},
 		{"00-chain-foreign-header.txtar", 0, "routes.yaml: HTTPRoute infra/root spec.rules[1]", "adds x-rc-via-infra.root.0, but a rule may add only its own evidence header x-rc-via-infra.root.1"},
+		{"00-chain-non-forwarding.txtar", 0, "requests[0].expect.chain", "the expected rule must forward to an echo backend"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {

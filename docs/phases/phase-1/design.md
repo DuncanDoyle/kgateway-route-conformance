@@ -282,7 +282,7 @@ A case can prove the delegation chain: each delegating parent rule gets a `Reque
 
 kgateway appends a parent rule's request headers to the routes of its delegated children, also when the child rule has its own RequestHeaderModifier, and each parent rule adds only its own header (checked on kind with v2.5.2 in step 1.2). A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
 
-Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only.
+Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only. A request with chain evidence must expect a `match` on a rule that forwards to an echo backend: a redirect or direct response reflects no headers, so the loader rejects chain evidence there (D-036).
 
 ## 7. Settings and profiles
 
@@ -329,7 +329,7 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 1. Create the case's namespaces, marker Services and echo Pods; wait until the echo Pods are ready.
 2. Apply every other resource except HTTPRoutes, wait for one ready proxy Pod, and read the gate baseline: counters and the route `version_info` of each sent-to port. Then apply the HTTPRoutes, in `creationOrder` groups when present (§4.4); check timestamps. The HTTPRoutes are the case's last writes (D-031).
 3. Pass the convergence gate (§9.4).
-4. Send each request (§9.5) until it gives the same class and marker 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
+4. Send each request (§9.5) until it gives the same class, marker or signature, and reflected chain evidence headers 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
 5. Delete the namespaces and wait until they are gone.
 
 ### 9.4 Convergence gate (D-015)

@@ -516,3 +516,21 @@ func TestControlOnlyForNoMatch(t *testing.T) {
 		t.Errorf("control without a route: %+v", entries[1])
 	}
 }
+
+// TestRunSettlesOnChainHeaders checks that responses with the wrong evidence
+// headers do not count toward settling: two wrong ones, then the right one,
+// must not pass after three attempts.
+func TestRunSettlesOnChainHeaders(t *testing.T) {
+	env := &fakeEnv{respond: func(path string, attempt int) Observation {
+		if path == "/a/1" && attempt <= 2 {
+			return echo("echo-a", "team-a", "X-Rc-Via-Infra.parent.1")
+		}
+		return converged(path)
+	}}
+	e, _ := engine(t, env)
+	r, _ := e.Run(context.Background())
+	got := results(r)["via-a"]
+	if got.Result != report.Pass || got.Attempts != 2+DefaultSettle {
+		t.Errorf("via-a: %+v", got)
+	}
+}
