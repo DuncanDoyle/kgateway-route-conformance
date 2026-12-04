@@ -143,6 +143,28 @@ func TestUnknownSchemaVersionSkipsWholeCase(t *testing.T) {
 	}
 }
 
+// TestNewerVersionWithNonJSONValueSkipped checks D-029 for a newer case whose new
+// field holds a value with no JSON form: an unquoted date. It is skipped, not a
+// load error, and v1alpha1 with the same value is still rejected.
+func TestNewerVersionWithNonJSONValueSkipped(t *testing.T) {
+	fsys := fixtureFS(t, "base.txtar")
+	f := "cases/base/case.yaml"
+	orig := string(fsys[f].Data)
+	fsys[f].Data = []byte(strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha2\nvalidFrom: 2026-12-01", 1))
+	c, err := LoadFS(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Skip{{Case: "base", Fields: []string{`schemaVersion: "v1alpha2"`}}}
+	if !reflect.DeepEqual(c.Skipped(), want) {
+		t.Fatalf("skipped = %+v", c.Skipped())
+	}
+	fsys[f].Data = []byte(strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha1\nvalidFrom: 2026-12-01", 1))
+	if _, err := LoadFS(fsys); err == nil {
+		t.Error("v1alpha1 with an unquoted date loaded")
+	}
+}
+
 // TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without
 // a forbidden value reads as unknown, not forbidden.
 func TestEmptyEnumValueIsUnknown(t *testing.T) {
