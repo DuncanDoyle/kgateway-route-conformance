@@ -60,10 +60,10 @@ bin/runner coverage -reports bin/reports -expect 2.5/default -out coverage.yaml
 
 ## Releases
 
-The root module and the runner module are tagged separately (§11.4). A tag is made only on a commit where every workflow passed, and the owner approves each tag.
+The root module and the runner module are tagged separately (§11.4). A tag goes only on a commit of `main` where every workflow passed, including `release-check` on that push (`gh run list --commit <sha>`), and the owner approves each tag. `release-check` on a push to `main` is the pre-tag gate: it checks that `runner/go.mod` has no `replace`, and runs a clean consumer module against this commit's root module (`Select("2.5", default)` must return exactly what `coverage.yaml` lists).
 
-1. Tag the root module `v0.y.z`. `release-check` loads the cases from a clean module that imports the tag.
-2. Open the release PR: set `runner/go.mod` to require root `v0.y.z`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`. `release-check` runs on every PR, and finds release PRs from the full PR diff. On a release PR it builds the runner from its own `go.mod` with `GOWORK=off` and checks that it reports corpus `v0.y.z`.
-3. After the merge, tag `runner/v0.y.z` on the merged commit. `release-check` installs `github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` and checks the versions it reports.
+1. Tag the root module `v0.y.z` on such a commit. After the tag, `release-check` loads the cases from a clean module that imports the published tag.
+2. Open the release PR: set `runner/go.mod` to require root `v0.y.z`, and change nothing outside `runner/`, `docs/`, `.github/`, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`; `release-check` finds them from the full PR diff. On a release PR it checks that the root module equals the tag `v0.y.z` (so kind CI on the PR ran the corpus the runner embeds), builds the runner from its own `go.mod` with `GOWORK=off`, checks that it reports corpus `v0.y.z`, and runs the runner's tests.
+3. After the merge, the push to `main` runs the same runner checks on the merge commit. Tag `runner/v0.y.z` on that commit. After the tag, `release-check` installs `github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` and checks the versions it reports.
 
 `runner/go.mod` never has a `replace`, for any module: Go refuses `go install` of a tagged module with one. Source builds use `go.work`. `runner/v0.y.z` must require root `v0.y.z`. The CI matrix of (minor, profile) cells is `.github/runner-matrix.json`. The checks are in `.github/scripts/release-check.sh`.

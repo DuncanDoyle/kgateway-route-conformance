@@ -53,7 +53,7 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 | Every case run on v2.5.2 | All pass, or a mismatch is investigated; an expectation changes only with runner evidence (§11.2) |
 | `coverage.yaml` built from the run | Lists each case for v2.5.2, default profile |
 
-## Step 1.4 — CI, docs, PR #5 follow-ups and first tag
+## Step 1.4 — CI, docs and PR #5 follow-ups
 
 | Item | Done when |
 |---|---|
@@ -61,13 +61,20 @@ Start with the checks the design marks "(inferred)". Each result goes into the d
 | PR #5 follow-ups (D-033): `listener-isolation` tag, `gateway-api-core` wording, known gaps, tie pair descriptions | Done |
 | `CHANGELOG.md`, `CODEOWNERS` (`cases/`, `schema/`, `coverage.yaml`), short `CONTRIBUTING.md` (add a case, adapt a kgateway file, change an expectation) | Present |
 | README: status and what `v0.1.0` covers (2.5 only) | Updated |
-| Release flow of design §11.4: root `v0.1.0`, release PR for the runner's requirement, `runner/v0.1.0`, tag checks with `GOWORK=off`. A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`. | All checks green; the owner approves each tag |
+| Release checks of design §11.4 in CI (`GOWORK=off`). A release PR is any PR that changes `runner/go.mod` or `runner/go.sum`. | Present; they run at the tags below |
 
-## Phase close
+The tags are not part of step 1.4. They come after the phase review (D-035).
 
-- Cross-model phase review of `git diff <base>..HEAD`, with triage.
-- Program: with the owner's approval, propose the edge in the program file, then a `cross-repo` notice with the tag to each consumer. The notice says that `v0.1.0` covers 2.5 only.
-- `phase-1-complete.md`, roadmap and status updated.
+## Phase close and release
+
+In this order:
+
+1. Cross-model phase review of `git diff <base>..HEAD`, with triage. Accepted findings are fixed or tracked first.
+2. Release gate (agentic-engineering-sdlc, Releases): the phase review covers the release diff, since there is no earlier tag. A pre-release check on the candidate (one consumer path from the README, names against the docs, open owner questions settled), then a freeze.
+3. Owner approves the candidate SHA, with every CI workflow passed on it. Tag root `v0.1.0`; wait for `release-check` on the tag.
+4. Release PR: `runner/go.mod` requires root `v0.1.0`. After the merge and green CI, the owner approves; tag `runner/v0.1.0`; wait for `release-check` on that tag.
+5. Program: with the owner's approval, propose the edge in the program file, then a `cross-repo` notice with the tag to each consumer. The notice says that `v0.1.0` covers 2.5 only.
+6. `phase-1-complete.md`, roadmap and status updated.
 
 ## Risks
 

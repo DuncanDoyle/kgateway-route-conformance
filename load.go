@@ -102,15 +102,29 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	if err := decodeOne(data, &doc); err != nil {
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
+	// The head is read before the JSON conversion, so a newer case whose new
+	// fields hold values JSON cannot (an unquoted date) is still skipped (D-029).
+	h := readHead(doc)
+	forbid := forbiddenValues(dirName, doc)
 	doc, err = jsonValue(doc)
 	if err != nil {
+		if h.newerVersion {
+			// The schema cannot run, but a forbidden value still rejects the case (D-029).
+			if len(forbid) > 0 {
+				errs := &caseErrors{caseName: dirName}
+				for _, e := range forbid {
+					errs.list = append(errs.list, e)
+				}
+				return nil, nil, errs.err()
+			}
+			return nil, &Skip{Case: dirName, Fields: []string{fmt.Sprintf("schemaVersion: %q", h.version)}}, nil
+		}
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}
 	}
 	// Check 9 runs first, on settings read straight from the document, so no
 	// schema result, typed decode or skip can hide it. Only a newer schemaVersion
 	// comes before it (D-029). A check 9 rejection rules out every skip, and the
 	// case's other rejections join it.
-	h := readHead(doc)
 	errs := &caseErrors{caseName: dirName}
 	if !h.newerVersion {
 		checkSettings(errs, h.settings)
@@ -240,6 +254,7 @@ const schemaVersion = "v1alpha1"
 // head is what the loader reads from a case before the schema: whether the
 // schemaVersion is newer, and the settings with string values.
 type head struct {
+	version      string
 	newerVersion bool
 	settings     map[string]string
 }
@@ -252,7 +267,7 @@ func readHead(doc any) head {
 	m, _ := doc.(map[string]any)
 	var h head
 	if v, ok := m["schemaVersion"].(string); ok && v != schemaVersion {
-		h.newerVersion = true
+		h.version, h.newerVersion = v, true
 	}
 	if s, ok := m["settings"].(map[string]any); ok {
 		h.settings = map[string]string{}

@@ -106,7 +106,7 @@ CHANGELOG.md                       lists every expectation change (§11)
 | `kgateway` | yes | Minors the case applies to: `{min: "2.3"}`, optional `max`. Applies is not verified: see §11.3. |
 | `features` | no | Tags for filtering, e.g. `delegation`, `matcher-inheritance`, `route-weight`, `hostname-specificity`, `replacement`, `no-fallthrough`, `listener-isolation`, `gateway-api-core`, `chain-evidence`. `listener-isolation`: the case needs the optional Gateway API feature `GatewayHTTPListenerIsolation` (kgateway 2.4 and later). |
 | `settings` | no | Controller settings as allow-listed `KGW_*` names and string values (§7). Empty means chart defaults. |
-| `resources` | yes | Files in the case directory, applied in this order |
+| `resources` | yes | Files in the case directory, in input order. The runner stages objects by kind and `creationOrder` (§9.3), not by this order. |
 | `creationOrder` | no | Groups of objects, as `Kind/namespace/name`, created in this order, oldest first; only HTTPRoute in `v1alpha1` (§4.4) |
 | `nonForwarding` | no | Rules that do not forward to a backend, each with a response signature (§6.3) |
 | `requests` | yes | One or more requests (§4.2) |
@@ -282,7 +282,7 @@ A case can prove the delegation chain: each delegating parent rule gets a `Reque
 
 kgateway appends a parent rule's request headers to the routes of its delegated children, also when the child rule has its own RequestHeaderModifier, and each parent rule adds only its own header (checked on kind with v2.5.2 in step 1.2). A case that uses the option says so with the feature `chain-evidence`, because the filter is an addition to any kgateway source file.
 
-Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only.
+Cases use the option only where the chain is ambiguous: a child route reachable through more than one parent rule, or a chain of more than one delegation level (D-027). Every other case keeps `chain` declared only. A request with chain evidence must expect a `match` on a rule that forwards to an echo backend: a redirect or direct response reflects no headers, so the loader rejects chain evidence there (D-036).
 
 ## 7. Settings and profiles
 
@@ -329,7 +329,7 @@ The corpus (from the loader at the runner's own root version, §11.4), a minor, 
 1. Create the case's namespaces, marker Services and echo Pods; wait until the echo Pods are ready.
 2. Apply every other resource except HTTPRoutes, wait for one ready proxy Pod, and read the gate baseline: counters and the route `version_info` of each sent-to port. Then apply the HTTPRoutes, in `creationOrder` groups when present (§4.4); check timestamps. The HTTPRoutes are the case's last writes (D-031).
 3. Pass the convergence gate (§9.4).
-4. Send each request (§9.5) until it gives the same class and marker 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
+4. Send each request (§9.5) until it gives the same class, marker or signature, and reflected chain evidence headers 3 times in a row; a changing result restarts the count. A request that never settles is `unstable` and fails.
 5. Delete the namespaces and wait until they are gone.
 
 ### 9.4 Convergence gate (D-015)
@@ -394,7 +394,7 @@ A config viewer that tests route provenance needs the proxy's real configuration
 | `runner-unit` | every PR and push | Runner tests without a cluster: classification, gate logic over recorded admin output (including a rejected RDS update) |
 | `runner (minor, profile)` | every PR and push to `main` | Runs §9.2 for one matrix entry; uploads the report |
 | `coverage` | after the runner jobs | `runner coverage` rebuilds `coverage.yaml` from this run's reports; fails if the committed file differs (§11.3) |
-| `release-check` | on every PR (checks only a release PR: one whose full diff changes `runner/go.mod` or `runner/go.sum`) and on tags `v*` and `runner/v*` | `GOWORK=off` checks (§11.4) |
+| `release-check` | on every push to `main` (the pre-tag gate on that exact commit), on every PR (checks only a release PR: one whose full diff changes `runner/go.mod` or `runner/go.sum`) and on tags `v*` and `runner/v*` | `GOWORK=off` checks (§11.4) |
 
 - Phase 1 matrix: (2.5, default). The (minor, profile) cells live in `.github/runner-matrix.json`, which feeds the runner and admission jobs and the coverage job's `-expect` cells; a cell without a report fails coverage. Phase 2: (2.3, 2.4, 2.5) × profiles that have cases.
 - GitHub Actions pinned by commit SHA; kind and Helm pinned by version and SHA-256 (`.github/actions/kind-helm`); Go from `go.mod` (root jobs) and `runner/go.mod` (runner jobs).
@@ -420,6 +420,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 
 - The loader's default selection for a minor returns only cases proven on that minor's pinned patch and the requested profile (default profile unless named). The root module embeds the pinned patches (`versions.yaml`), so coverage on another patch of the same minor does not count (D-028).
 - A separate call returns every case in range, each marked verified or not, for authors and diagnostics.
+- Coverage is joined to cases by name, patch and profile. The embedded corpus (`Load`) carries the coverage CI verified for that module version. Coverage read through `LoadFS` is the caller's attestation and is valid only for an unmodified snapshot of the same tag (D-036).
 - At `v0.1.0` only 2.5 has coverage. A consumer that needs 2.3 or 2.4 gets no cases for them until Phase 2. The first consumer's Phase 9 plan has to accept Phase 1 coverage (one minor) until then; that is handled on the consumer side.
 
 ### 11.4 Tags and releases (D-012, D-024)
@@ -433,9 +434,9 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 **Source builds.** A committed `go.work` joins the root and runner modules, so CI builds the runner against the corpus of the same commit. `runner/go.mod` never has a `replace`, for the root module or any other: Go refuses a versioned `go install` of a module with one.
 
 **Release, in order:**
-1. Tag the root module `v0.y.z` on a commit where every workflow passed.
+1. Tag the root module `v0.y.z` on a commit of `main` where every workflow passed, `release-check` included: on a push to `main` it runs a clean consumer against that commit's root module (D-036).
 2. In a release PR, set `runner/go.mod` to require root `v0.y.z`. `release-check` runs with `GOWORK=off`: it builds the runner from its own `go.mod`, and checks that `runner version` reports corpus `v0.y.z`. On the runner tag it also checks that `runner/v0.y.z` requires root `v0.y.z`.
-3. Tag `runner/v0.y.z` on the merged release commit.
+3. Tag `runner/v0.y.z` on the merged release commit, after `release-check` on that push ran the runner checks. The release PR and that push also check that the root module (everything outside `runner/`, `docs/`, `.github/` and the top-level `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`) equals the tag `v0.y.z`, so kind CI ran the corpus the runner embeds (D-036).
 4. `release-check` on the tags: a clean module outside the repo imports root `v0.y.z` and loads the cases; `go install github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` (Go resolves the runner module's `v0.y.z` to the tag `runner/v0.y.z`) works and reports runner `v0.y.z` and corpus `v0.y.z`. The checks are in `.github/scripts/release-check.sh`.
 
 `v1.0.0` waits for the schema to leave alpha.

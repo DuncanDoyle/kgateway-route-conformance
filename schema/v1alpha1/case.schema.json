@@ -70,7 +70,7 @@
       "additionalProperties": {"type": "string"}
     },
     "resources": {
-      "description": "Files in the case directory, applied in this order.",
+      "description": "Files in the case directory, in input order. A live runner stages objects by kind and creationOrder, not by this order; see the README.",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
