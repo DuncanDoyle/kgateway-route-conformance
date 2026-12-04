@@ -22,8 +22,11 @@ type Case struct {
 	Settings map[string]string
 	// Profile names the install the settings need: "default" for no settings.
 	Profile string
-	// Objects is the full object set in apply order: derived Namespaces, the case's
-	// resources, then marker Services. Every object carries a synthetic timestamp.
+	// Objects is the full object set in input order: derived Namespaces, the case's
+	// resources in file order, then marker Services. It is not the order a live
+	// cluster sees: the runner creates Namespaces and markers, then other objects,
+	// then HTTPRoutes in creationOrder groups (design §9.3). Offline consumers use
+	// the synthetic timestamps every object carries.
 	Objects []Object
 	// Markers are the echo backends the case's rules forward to.
 	Markers []Marker

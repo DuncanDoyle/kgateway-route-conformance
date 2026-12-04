@@ -106,7 +106,7 @@ CHANGELOG.md                       lists every expectation change (§11)
 | `kgateway` | yes | Minors the case applies to: `{min: "2.3"}`, optional `max`. Applies is not verified: see §11.3. |
 | `features` | no | Tags for filtering, e.g. `delegation`, `matcher-inheritance`, `route-weight`, `hostname-specificity`, `replacement`, `no-fallthrough`, `listener-isolation`, `gateway-api-core`, `chain-evidence`. `listener-isolation`: the case needs the optional Gateway API feature `GatewayHTTPListenerIsolation` (kgateway 2.4 and later). |
 | `settings` | no | Controller settings as allow-listed `KGW_*` names and string values (§7). Empty means chart defaults. |
-| `resources` | yes | Files in the case directory, applied in this order |
+| `resources` | yes | Files in the case directory, in input order. The runner stages objects by kind and `creationOrder` (§9.3), not by this order. |
 | `creationOrder` | no | Groups of objects, as `Kind/namespace/name`, created in this order, oldest first; only HTTPRoute in `v1alpha1` (§4.4) |
 | `nonForwarding` | no | Rules that do not forward to a backend, each with a response signature (§6.3) |
 | `requests` | yes | One or more requests (§4.2) |
@@ -420,6 +420,7 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 
 - The loader's default selection for a minor returns only cases proven on that minor's pinned patch and the requested profile (default profile unless named). The root module embeds the pinned patches (`versions.yaml`), so coverage on another patch of the same minor does not count (D-028).
 - A separate call returns every case in range, each marked verified or not, for authors and diagnostics.
+- Coverage is joined to cases by name, patch and profile. The embedded corpus (`Load`) carries the coverage CI verified for that module version. Coverage read through `LoadFS` is the caller's attestation and is valid only for an unmodified snapshot of the same tag (D-036).
 - At `v0.1.0` only 2.5 has coverage. A consumer that needs 2.3 or 2.4 gets no cases for them until Phase 2. The first consumer's Phase 9 plan has to accept Phase 1 coverage (one minor) until then; that is handled on the consumer side.
 
 ### 11.4 Tags and releases (D-012, D-024)
