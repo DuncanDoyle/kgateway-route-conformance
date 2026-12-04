@@ -394,7 +394,7 @@ A config viewer that tests route provenance needs the proxy's real configuration
 | `runner-unit` | every PR and push | Runner tests without a cluster: classification, gate logic over recorded admin output (including a rejected RDS update) |
 | `runner (minor, profile)` | every PR and push to `main` | Runs §9.2 for one matrix entry; uploads the report |
 | `coverage` | after the runner jobs | `runner coverage` rebuilds `coverage.yaml` from this run's reports; fails if the committed file differs (§11.3) |
-| `release-check` | on every PR (checks only a release PR: one whose full diff changes `runner/go.mod` or `runner/go.sum`) and on tags `v*` and `runner/v*` | `GOWORK=off` checks (§11.4) |
+| `release-check` | on every push to `main` (the pre-tag gate on that exact commit), on every PR (checks only a release PR: one whose full diff changes `runner/go.mod` or `runner/go.sum`) and on tags `v*` and `runner/v*` | `GOWORK=off` checks (§11.4) |
 
 - Phase 1 matrix: (2.5, default). The (minor, profile) cells live in `.github/runner-matrix.json`, which feeds the runner and admission jobs and the coverage job's `-expect` cells; a cell without a report fails coverage. Phase 2: (2.3, 2.4, 2.5) × profiles that have cases.
 - GitHub Actions pinned by commit SHA; kind and Helm pinned by version and SHA-256 (`.github/actions/kind-helm`); Go from `go.mod` (root jobs) and `runner/go.mod` (runner jobs).
@@ -434,9 +434,9 @@ A case's `kgateway` range says where it **applies**. `coverage.yaml` says where 
 **Source builds.** A committed `go.work` joins the root and runner modules, so CI builds the runner against the corpus of the same commit. `runner/go.mod` never has a `replace`, for the root module or any other: Go refuses a versioned `go install` of a module with one.
 
 **Release, in order:**
-1. Tag the root module `v0.y.z` on a commit where every workflow passed.
+1. Tag the root module `v0.y.z` on a commit of `main` where every workflow passed, `release-check` included: on a push to `main` it runs a clean consumer against that commit's root module (D-036).
 2. In a release PR, set `runner/go.mod` to require root `v0.y.z`. `release-check` runs with `GOWORK=off`: it builds the runner from its own `go.mod`, and checks that `runner version` reports corpus `v0.y.z`. On the runner tag it also checks that `runner/v0.y.z` requires root `v0.y.z`.
-3. Tag `runner/v0.y.z` on the merged release commit.
+3. Tag `runner/v0.y.z` on the merged release commit, after `release-check` on that push ran the runner checks. The release PR and that push also check that the root module (everything outside `runner/`, `docs/`, `.github/` and the top-level `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`) equals the tag `v0.y.z`, so kind CI ran the corpus the runner embeds (D-036).
 4. `release-check` on the tags: a clean module outside the repo imports root `v0.y.z` and loads the cases; `go install github.com/DuncanDoyle/kgateway-route-conformance/runner/cmd/runner@v0.y.z` (Go resolves the runner module's `v0.y.z` to the tag `runner/v0.y.z`) works and reports runner `v0.y.z` and corpus `v0.y.z`. The checks are in `.github/scripts/release-check.sh`.
 
 `v1.0.0` waits for the schema to leave alpha.
