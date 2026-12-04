@@ -26,17 +26,30 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 
 ## Status
 
-**Phase 1, step 1.4 (CI and first tag).** The schema, the loader, the runner and 14 seed cases are in place, and all cases pass on kgateway v2.5.2. The first tag, `v0.1.0`, covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. See [`docs/roadmap.md`](docs/roadmap.md), [`docs/phase-status.md`](docs/phase-status.md) and [`CHANGELOG.md`](CHANGELOG.md).
+**Phase 1, before the first tag.** The schema, the loader, the runner and 14 seed cases are in place, and all cases pass on kgateway v2.5.2. The first tag, `v0.1.0`, waits for the phase review and covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. See [`docs/roadmap.md`](docs/roadmap.md), [`docs/phase-status.md`](docs/phase-status.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Using the cases
 
-Go consumers add the loader as a dependency and load the cases proven on a minor:
+Go consumers add the loader as a dependency:
 
 ```bash
 go get github.com/DuncanDoyle/kgateway-route-conformance@v0.1.0
 ```
 
-Non-Go consumers read `cases/`, `schema/` and `coverage.yaml` at the tag. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+```go
+corpus, err := routeconformance.Load()            // the cases embedded in this version
+cases := corpus.Select("2.5", routeconformance.DefaultProfile)
+```
+
+**What you get.**
+
+- `Select(minor, profile)` returns only the cases that CI proved on that minor's pinned patch (`PinnedPatch`) and profile. At `v0.1.0` only 2.5 has coverage, so `Select("2.3", …)` and `Select("2.4", …)` return no cases. `Minors()` lists the minors that have a pinned patch, not the minors that have coverage. `List(minor)` returns every case in range, marked verified or not.
+- A pass means every field the runner checks held (see the table above). Route and rule of a forwarding rule are proven by the echo marker. With several weighted backends, a pass proves that the backend that answered is one of the allowed set, not the weights. For a `replaced` outcome the 500 response is proven, but the rule behind it is declared. A request marked `unprovable` is checked on its outcome only, and coverage counts it as passing.
+- `Load` and `LoadFS` validate with the schema and patch pins embedded in the loader. `LoadFS` on a newer checkout with an older loader can load without errors and still select zero cases, because the newer checkout's coverage names patches the older loader does not pin. Use the loader of the same tag as the cases.
+
+**Without Go.** Read `cases/`, `schema/v1alpha1/case.schema.json`, `coverage.yaml` and `versions.yaml` from the same tag. `coverage.yaml` names exact patches; `versions.yaml` of that tag says which patch each minor pins, so count a case as proven for a minor only when its coverage lists that patch with the profile you run. The schema's `$id` is an identifier, not a URL to fetch: load the schema file from the same tag.
+
+To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Layout
 
