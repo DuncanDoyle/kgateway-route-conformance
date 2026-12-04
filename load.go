@@ -105,9 +105,18 @@ func loadCase(fsys fs.FS, dir, dirName string) (*Case, *Skip, error) {
 	// The head is read before the JSON conversion, so a newer case whose new
 	// fields hold values JSON cannot (an unquoted date) is still skipped (D-029).
 	h := readHead(doc)
+	forbid := forbiddenValues(dirName, doc, nil)
 	doc, err = jsonValue(doc)
 	if err != nil {
 		if h.newerVersion {
+			// The schema cannot run, but a forbidden value still rejects the case (D-029).
+			if len(forbid) > 0 {
+				errs := &caseErrors{caseName: dirName}
+				for _, e := range forbid {
+					errs.list = append(errs.list, e)
+				}
+				return nil, nil, errs.err()
+			}
 			return nil, &Skip{Case: dirName, Fields: []string{fmt.Sprintf("schemaVersion: %q", h.version)}}, nil
 		}
 		return nil, nil, &CaseError{Case: dirName, Field: "case.yaml", Message: err.Error()}

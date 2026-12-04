@@ -163,6 +163,13 @@ func TestNewerVersionWithNonJSONValueSkipped(t *testing.T) {
 	if _, err := LoadFS(fsys); err == nil {
 		t.Error("v1alpha1 with an unquoted date loaded")
 	}
+	// A forbidden value still rejects a newer case whose date stops the schema.
+	data := strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha2\nvalidFrom: 2026-12-01", 1)
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}", "{method: HEAD, port: 8080, host: example.com, path: /zzz}", 1))
+	_, err = LoadFS(fsys)
+	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+		t.Errorf("v1alpha2 with HEAD and a date: err = %v", err)
+	}
 }
 
 // TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without

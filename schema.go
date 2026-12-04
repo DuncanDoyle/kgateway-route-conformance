@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,29 @@ var compiledSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
 // forbidden maps a field name to the enum value v1alpha1 never accepts there, so a
 // newer loader rejects it too.
 var forbidden = map[string]string{"method": "HEAD"}
+
+// forbiddenValues walks a decoded case.yaml and returns an error for every field
+// that holds its [forbidden] value. D-029 rejects these whatever the
+// schemaVersion, also where the schema cannot run.
+func forbiddenValues(caseName string, v any, loc []string) []*CaseError {
+	var out []*CaseError
+	switch t := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			at := append(slices.Clone(loc), k)
+			if got, ok := t[k].(string); ok && got == forbidden[k] && got != "" {
+				out = append(out, &CaseError{Case: caseName, Field: fieldPath(at), Message: fmt.Sprintf("value %q is not allowed in v1alpha1", got)})
+				continue
+			}
+			out = append(out, forbiddenValues(caseName, t[k], at)...)
+		}
+	case []any:
+		for i, e := range t {
+			out = append(out, forbiddenValues(caseName, e, append(slices.Clone(loc), strconv.Itoa(i)))...)
+		}
+	}
+	return out
+}
 
 // schemaResult sorts schema failures into unknown (newer loader) and invalid.
 type schemaResult struct {
