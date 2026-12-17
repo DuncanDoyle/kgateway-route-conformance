@@ -16,7 +16,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | Shards (design §4.1, §4.3): runner flags, `shards` in the matrix, `<i>of<n>` names, shard in the report header | Unit tests: assignment stable and total; flag validation. Workflow fixture: multi-shard cell, unsharded cell, empty shard, failed shard |
 | Coverage from corpus and matrix (design §4.2) | Unit tests reject wrong `shards`, a misplaced case, a missing shard, missing, unexpected and duplicate results |
 | Report artifacts with retention; `reports-<minor>` (design §4.4) | Present in a CI run |
-| `release-check` over every cell (design §4.5) | Passes in `main` mode on the PR |
+| `release-check` over every cell, with the new PR `consumer` mode (design §4.5) | The consumer check runs and passes on the PR; the `main` run passes after merge |
 | The 13 Phase 1 cases with `min: "2.3"` on 2.3; all 14 on 2.4 | Green in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
 | `coverage.yaml` lists 2.3.11 and 2.4.8 | The coverage job reproduces it |
 | Run time | Slowest job per cell measured and under 30 minutes (design §4.1); shard counts set from the measurement |
@@ -25,24 +25,26 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Feasibility (design §9.1): mixed backendRefs in the loader model; the policy kind of `replacement-invalid-policy` at the three tags; `replacement-invalid-matcher` with the default profile; the #14914 winner stable over 5 runs | Each answered on kind or from source and recorded; open points go to the owner before authoring |
+| Feasibility (design §9.1): mixed backendRefs in the loader model; the policy kind of `replacement-invalid-policy` at the three tags; `replacement-invalid-matcher` with the default profile; the #14914 fixture through the real gate on each pin, control included, 5 runs, with requests where buggy and fixed behaviour differ (design §9) | Each answered on kind or from source and recorded; open points go to the owner before authoring |
 | Loader: mixed rules are delegating; policy kind allow-listed; `requires` (design §3.4) | Negative tests keep every existing check |
 | `executions` (design §9.2) | Unit tests: `n` results expected per request; one failed execution fails the case; capture source named |
 | `v0.1.0` loader test (design §3.4) | CI runs the tagged loader over the corpus: exact loaded and skipped sets, no error |
 | HTTP cases of design §9 (P1 §12 list without `https-sni`, plus `delegation-mixed-backendrefs`) | Each validates, passes admission on every minor in range and is green in CI; overrides cite design §3.1 |
 | `delegation-multiple-delegates-per-rule` | Per the owner's answer to open question 1 and the stability check |
 | `weighted` cells for 2.3, 2.4, 2.5; `delegation-route-weight`, `route-weight-standalone`, `route-weight-delegated-child` | Green on the three weighted cells |
+| Run time with the full HTTP corpus and weighted cells | Slowest job per cell measured again and under 30 minutes; shard counts updated |
 | CHANGELOG | Every new case listed |
 
 ## Sub-phase 2.3 — HTTPS with SNI
 
 | Item | Done when |
 |---|---|
-| Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3 | Noted in the brief; a different result changes the design first |
+| Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3, and that the listener's `no_filter_chain_match` counter rises by one for a refused handshake and not for a tunnel loss (design §5.2) | Noted in the brief; a different result changes the design first |
 | Schema: `https`, `sni`, `tls`, `tls-refused`, `certificate` (design §5.1) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
 | Loader checks of design §5.1 | One negative fixture per check |
 | Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains | Unit tests over recorded handshakes for every class in design §10 |
-| `https-sni`, `https-sni-unknown` (both variants) and the negative kind cases of design §10 | Green on every minor, in CI |
+| `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener) and the negative kind cases of design §10 | Green on every minor, in CI |
+| Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
 | README, CONTRIBUTING: HTTPS cases | Updated |
 
 ## Sub-phase 2.4 — Capture bundle
@@ -52,8 +54,8 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | Feasibility on kind, one passing case per minor (2.3 without route source metadata): which dump entries and cluster names support the joins; that the redacted dump stays usable; that `replaced`, `no-match` and a shared marker can be represented; that the archive reads with only its schema and layout | Recorded in the brief; gaps change the design first |
 | Accepted snapshot per execution (design §7.1) | Unit test: an invalidated first attempt with a different dump never reaches a capture |
 | `join.yaml` by evidence class (design §7.2) | A fixture per row |
-| Allow-list exporter and redaction (design §7.3); kept-types inventory per pin | Seeded-credential test passes; inventory in the design |
-| Identity and manifest (design §7.4); `schema/capture/v1alpha1` | Every capture of a CI run validates |
+| Allow-list exporter, fail-closed extensions, `authored`/`live` objects (design §7.3); inventory per pin | Seeded-credential test passes (unknown extension included); a creation-order capture shows the live timestamps; inventory in the design |
+| Identity and manifest, one capture per execution (design §7.4); `schema/capture/v1alpha1` | Every capture of a CI run validates; `tie-namespace-name` has three per request |
 | Archive completeness (design §7.5) in the coverage job | Unit tests: missing, duplicate and foreign keys fail; present in a CI run |
 | README: how a config viewer reads the bundle | Updated |
 
@@ -61,9 +63,9 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| `release` workflow (design §8.1): read-only selection and validation job, write job that only publishes | Run selection tests over recorded API responses (design §8.2 point 1) |
-| Rehearsal job on `main` (design §8.2 point 2) | Green on `main` after merge |
-| CONTRIBUTING: release steps include the rehearsal and the expired-artifact path | Updated |
+| `release` workflow (design §8.1): read-only selection and validation job, write job that only publishes the assets and `release.yaml` | Run selection tests over recorded API responses (design §8.2 point 1), a partial rerun included |
+| Rehearsal job on `main` (design §8.2 point 2) | Green on `main` after merge; reports artifact expiry |
+| CONTRIBUTING: release steps include the rehearsal, the 14-day expiry check and the blocked-publication path | Updated |
 
 ## Phase close and release `v0.2.0`
 
@@ -83,6 +85,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | A capture misattributes a route entry | `join.yaml` never guesses: several entries are "not unique"; evidence classes are never upgraded |
 | A new resource kind breaks older loaders | `requires` plus the `v0.1.0` loader test (design §3.4) |
 | CI time grows past the target | More shards for that cell; no change to cases |
-| Release artifacts expire before tagging | The `release` job fails; rerun `ci` on `main` for that commit; the tag never moves |
+| Release artifacts expire around tagging | The pre-release check needs 14 days left; after tagging, publication is blocked and the owner decides (design §8.1); the tag never moves |
+| `tls-refused` cannot be proven from the proxy's side | 2.3 checks the counter first; without it, `tls-refused` cases are not added and the owner decides |
 | The Docker VM disk on the build machine is nearly full | Local kind runs one minor at a time and delete their clusters; CI is the proof |
 | A new kgateway patch lands during the phase (2.4.9, 2.5.3 with the #14914 fix) | The pins do not move in Phase 2 (design §2); a pin move is its own change after `v0.2.0` |

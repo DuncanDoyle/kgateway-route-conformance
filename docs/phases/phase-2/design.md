@@ -1,6 +1,6 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after the cross-model design review (`reviews/design-codex.md`, 17 findings, all accepted). For the owner's approval.
+**Status:** Draft, revised after two cross-model design review rounds (`reviews/design-codex.md`, `-r2`; all findings accepted). For the owner's approval.
 **Date:** 2026-12-17
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
@@ -124,7 +124,7 @@ Coverage no longer trusts the reports to say what should exist (review #3).
 
 `.github/scripts/matrix-cells.sh` accepts `shards` and expands cells into shard jobs. Admission still runs once per minor. Each shard job uploads `report-<minor>-<profile>-<i>of<n>` and, on failure, `diagnostics-<minor>-<profile>-<i>of<n>`, so names never collide. The coverage job passes the expected cells and shard counts to `runner coverage`.
 
-A workflow fixture test covers a multi-shard cell, an unsharded weighted cell, an empty shard and a failed shard (review #14).
+A workflow fixture test covers a multi-shard cell, an unsharded weighted cell, an empty shard and two failed shards in one cell. It asserts unique artifact names, the exact cells and shard counts passed to coverage, and one admission job per minor (review #14).
 
 ### 4.4 Reports as artifacts
 
@@ -132,7 +132,7 @@ Shard reports are kept with `retention-days: 90`. The coverage job uploads one a
 
 ### 4.5 Release check
 
-`release-check` checks every cell: `Select(minor, profile)` must equal what `coverage.yaml` lists for the pin (today only `2.5/default`).
+`release-check` checks every cell: `Select(minor, profile)` must equal what `coverage.yaml` lists for the pin (today only `2.5/default`). The clean-consumer check runs today only on a push to `main`. Phase 2 adds a read-only `consumer` mode that also runs on every PR, so a PR shows the check before merge; the exact-SHA run on `main` stays the pre-tag gate.
 
 ## 5. HTTPS with SNI (D-040)
 
@@ -144,7 +144,7 @@ Shard reports are kept with `retention-days: 90`. The coverage job uploads one a
 | `sni` | request | Server name to send. Omitted: `host`. Empty string: no SNI extension. Allowed only with `scheme: https`. |
 | `tls` | case, top level | `[{secret: {namespace, name}, hosts: [..]}]`: Secrets the runner creates with a fresh certificate for these DNS names, signed by a per-case CA. Listeners reference them in `certificateRefs` as usual. |
 | `tls-refused` | `outcome` | The proxy refused the handshake (§5.2) |
-| `certificate` | expectation, optional, `https` only | `{namespace, name}` of the `tls` Secret whose certificate the proxy presented. Proven: it shows which filter chain served. |
+| `certificate` | expectation, optional, `https` only | `{namespace, name}` of the `tls` Secret whose certificate the proxy presented. Proven. It identifies the serving listener only when exactly one listener on that Gateway and port references that Secret; the loader requires that for any request that states `certificate`. |
 
 Cases never hold key material: Secret is not a known resource kind (P1 §4.5), so the runner generates it.
 
@@ -152,6 +152,7 @@ New loader checks:
 
 - `sni` only with `https`.
 - Every `certificateRefs` entry of a listener names a Secret in `tls`, in the same namespace or with a ReferenceGrant in the case.
+- A `tls` Secret's namespace is one of the case's Namespaces, so setup and admission create it before the Secret. A fixture exercises a cross-namespace reference with its ReferenceGrant through admission and kind setup, and one without the grant is rejected.
 - An HTTPS listener has a `tls` block with `mode: Terminate` (kgateway builds no TLS config without a mode).
 - A `tls-refused` request names a `control`: a request to the same Gateway and port whose expectation completes a handshake (`match` or `no-match`). The control's own result must be `pass`, or the `tls-refused` result is not a pass.
 
@@ -160,7 +161,7 @@ New loader checks:
 - At case setup the runner creates a CA and each `tls` Secret (`kubernetes.io/tls`) before the Gateway.
 - It sends over the port-forward stream (P1 §9.5), wrapped in a TLS client: SNI as the request says (none for `""`), HTTP/1.1, no ALPN `h2`.
 - The client does not check the certificate against the SNI or the host. It checks only that the chain leads to the case CA, then records which `tls` Secret's certificate was presented. A catch-all listener may present a certificate whose names do not match the SNI; that is a correct result, not a failure.
-- `tls-refused` needs positive proof of refusal: after the ClientHello was written, the proxy sent a TLS alert or closed the stream with no ServerHello. Everything else is `setup-failed`: a failure before the ClientHello was written, a local verification failure (chain not from the case CA), a timeout, a cancellation, a tunnel error.
+- `tls-refused` needs proof from the proxy's side, as `no-listener` does (P1 §9.5). A close seen by the client is not enough: through a port-forward, a tunnel loss looks the same. Two facts must both hold: (1) the client wrote its ClientHello and got no ServerHello, and (2) the listener's `no_filter_chain_match` counter in the proxy's `/stats` rose by exactly one across the probe, read before and after on the serving Pod. The stat name and its per-listener scope are (inferred) until sub-phase 2.3 checks them on kind. Everything else is `setup-failed`: a failure before the ClientHello was written, a local verification failure (chain not from the case CA), a timeout, a cancellation, a tunnel error, or a close without the counter change. One probe at a time per proxy, so another connection cannot move the counter.
 - The convergence gate (P1 §9.4) also waits for the TLS filter chains: every HTTPS listener's chain is in the dump with its `server_names`.
 
 ### 5.3 What kgateway does (all three tags)
@@ -207,8 +208,9 @@ Every request whose result is `pass` or `unprovable-declared` gets a capture. `j
 | `unprovable-declared` | The marker seen, every declared rule that shares it, the outcome only as proven |
 | `replaced` | No marker. The entries with kgateway's replacement direct response in the request's virtual host; the declared rule, if stated, as `declared` |
 | `no-match` | No marker. The virtual host the host selects, or `none` |
-| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent` |
-| HTTPS | Also the presented certificate's Secret (proven) and the filter chain whose `server_names` hold the SNI |
+| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent`; for `tls-refused`, the counter values before and after |
+| Delegation chain | The chain as declared, or as proven by header (P1 §6.5) with the reflected `x-rc-via-*` headers seen. A fixture: one child reachable through two parents, the marker naming the child and the headers naming the parent |
+| HTTPS | Also the presented certificate's Secret (proven), and the candidate filter chains for the SNI (declared): the chains whose `server_names` hold it, else the chain without `server_names`, else `none`. More than one candidate: "not unique" |
 
 A fixture per row, including a shared marker and a signature-only match.
 
@@ -216,18 +218,20 @@ A fixture per row, including a shared marker and a signature-only match.
 
 Captures are built by their own exporter, separate from failure diagnostics, which stay CI-only artifacts.
 
-- `config_dump.json` keeps only an allow-listed set of Envoy config types: listeners, route configurations and clusters (static and dynamic, active and warming). The exporter drops every other dump section, `SecretsConfigDump` included. Inside kept types it drops TLS private keys, any `inline_bytes` or `inline_string` under a TLS context, and header values matching a configured credential-name list (such as `authorization`).
-- `objects.yaml` holds each case object as written in the corpus (already public) plus its `status`. Generated Secrets are listed by name only. Annotations and fields the case did not write are dropped.
-- An unknown config type in the dump is dropped and named in `manifest.yaml` under `dropped`, so a consumer sees the gap.
-- **P-012 inventory:** sub-phase 2.4 lists the config types and object kinds kept, per pinned patch. A pin move re-checks that list.
-- A test seeds a dump and objects with credentials (a private key, an `authorization` header value, a Secret payload) and checks the archive holds none.
+- `config_dump.json` keeps only an allow-listed set of Envoy config types: listeners, route configurations and clusters (static and dynamic, active and warming). The exporter drops every other dump section, `SecretsConfigDump` included.
+- **Fail closed inside kept types.** Every `typed_config` is checked against an allow-list of extension types (such as the HTTP connection manager, the router, the TLS transport socket). An extension type not on the list keeps only its `@type` and gets `"redacted": true`. In allowed types, TLS private keys, any `inline_bytes` or `inline_string` under a TLS context, and header values matching a credential-name list (such as `authorization`) are dropped.
+- `objects.yaml` holds each case object in two parts. `authored` is the object as written in the corpus (already public). `live` is an allow-listed projection of the applied object: `metadata.creationTimestamp`, `generation`, `resourceVersion`, and `status` reduced to conditions (`type`, `status`, `reason`, `observedGeneration`) and route `parents`. The live timestamps are the ones the accepted execution checked (P1 §4.4), never the loader's synthetic ones. Generated Secrets are listed by name only.
+- Everything dropped or redacted is named in `manifest.yaml` under `dropped`, so a consumer sees the gap.
+- **P-012 inventory:** sub-phase 2.4 lists, per pinned patch, the kept config types, the allowed extension types and the kept object fields. A pin move re-checks the list.
+- A test seeds a dump and objects with credentials (a private key, an `authorization` header value, a Secret payload, a token inside an unknown extension) and checks the archive holds none. A creation-order capture shows the live timestamps.
 
 ### 7.4 Identity and scope (review #17)
 
-- A capture's key is (corpus version, case, request, kgateway patch, profile, execution). Consumers scope keys to a corpus release: a case can change between releases.
+- A capture's key is (case, request, kgateway patch, profile, execution). Each execution of a case gets its own capture: a case with `executions: 3` has three per request. The exporter, the completeness check (§7.5) and the schema use this one rule.
+- Keys are scoped to a build: the commit and corpus digest in the manifest. A source build has no tag (`devel` plus commit, P1 §9.6); publication binds the tag to that commit (§8.1). Consumers scope keys to a release, since a case can change between releases.
 - Kubernetes references are `group/Kind/namespace/name`. A rule index is a position in that object's captured revision, not an id across releases.
 - Envoy names, UIDs and dump entry positions are valid only within the capture's own dump (program guideline P-011).
-- `manifest.yaml` has the key, corpus version and digest, runner version, Envoy version from `/server_info`, pins and profile settings, the producing CI run, and `captureSchema: v1alpha1`. The bundle schema is `schema/capture/v1alpha1`, not embedded in the root module (P1 §9.7).
+- `manifest.yaml` has the key, the commit, corpus version and digest, runner version, Envoy version from `/server_info`, pins and profile settings, the producing CI run id and run attempt, and `captureSchema: v1alpha1`. The bundle schema is `schema/capture/v1alpha1`, not embedded in the root module (P1 §9.7).
 
 ### 7.5 Completeness (review #6)
 
@@ -241,20 +245,22 @@ A new workflow, `release`, runs on tags `v*`. In a read-only job it picks the so
 
 - the workflow is `.github/workflows/ci.yaml` of this repository;
 - `event == push`, `head_branch == main`, `head_sha` equals the tag's commit, conclusion `success`;
-- exactly one such run; for a rerun, the latest attempt, and every artifact comes from that attempt;
+- exactly one such run, taken at its latest attempt;
 - the artifacts `captures-<sha>` and `reports-<minor>` for every pinned minor are present and not expired;
-- each manifest names that commit, the corpus digest and the pins;
+- every capture manifest and report names that commit, the corpus digest, the pins, that run id and **that run attempt**. An artifact left from an earlier attempt (a partial rerun) fails the check, so only a full rerun can replace a run's artifacts;
 - the archive validates against `schema/capture/v1alpha1` and §7.5.
 
-Downloaded files are data: the job never runs anything from them. A second job, which depends on the first, has `contents: write` and only creates the release with `captures-<tag>.tar.gz` and `reports-<tag>.tar.gz`. Every other workflow keeps `contents: read`. If the artifacts have expired, the release fails and the owner reruns `ci` on `main` for that commit; a tag is never moved.
+Downloaded files are data: the job never runs anything from them. A second job, which depends on the first, has `contents: write` and only creates the release with `captures-<tag>.tar.gz`, `reports-<tag>.tar.gz` and `release.yaml`. `release.yaml` binds the tag to the commit, the run and attempt, and the corpus digest, so a consumer can match the archive to the module version it pins. Every other workflow keeps `contents: read`.
+
+**Expired artifacts.** GitHub allows a rerun only within 30 days of the first run, and a manual dispatch would fail the `push` check. So the pre-release check confirms the artifacts are present and at least 14 days from expiry before the owner approves the tag. If they are gone after tagging, publication for that tag is blocked; a tag is never moved. The owner then decides between a release without assets and a new patch tag on a fresh `main` commit.
 
 Runner tags (`runner/v*`) get no assets.
 
 ### 8.2 Testing it (review #5)
 
 1. **On a PR:** run selection is tested against recorded API responses: a same-SHA PR run, the wrong workflow, the wrong branch, a missing artifact, an older attempt, each rejected. The PR's own CI run also builds and validates its captures archive. No job on a PR has write access.
-2. **After merge to `main`:** a rehearsal job (manual dispatch) runs the read-only job of `release` against `main`'s latest green commit and reports what it would publish.
-3. **Before tagging:** that rehearsal has passed on the candidate commit. It is part of the pre-release check.
+2. **After merge to `main`:** a rehearsal job (manual dispatch) runs the read-only job of `release` against `main`'s latest green commit and reports what it would publish. A test covers a partial rerun: its older artifacts are rejected.
+3. **Before tagging:** that rehearsal has passed on the candidate commit, with the artifacts at least 14 days from expiry. It is part of the pre-release check.
 
 ## 9. Seed cases
 
@@ -265,7 +271,7 @@ Runner tags (`runner/v*`) get no assets.
 | Case | Shows | Notes |
 |---|---|---|
 | `hostname-specificity` | 2.5 orders by route hostname before path | Base expectation for 2.5; override for 2.3 and 2.4 citing `sortable_route.go` |
-| `delegation-multiple-delegates-per-rule` | One parent rule with delegation refs to namespaces `b` then `a` | Records what the pinned tags do (D-044, open question 1). Not `gateway-api-core`. `note` links kgateway#14914 and names the affected patches. Unique markers, and a control proving the competing child is live. Sub-phase 2.2 first checks on kind that the winner is the same across 5 runs; if not, the case is not added and the owner decides how to represent it |
+| `delegation-multiple-delegates-per-rule` | One parent rule with delegation refs to namespaces `b` then `a` | Records what the pinned tags do (D-044, open question 1). Not `gateway-api-core`. `note` links kgateway#14914 and names the affected patches. Unique markers, and a control proving the competing child is live. The requests are chosen so the buggy and the fixed behaviour give different winners (source reading: `/a/1` reaches the child of `b`, where a fixed build gives the child of `a`). Sub-phase 2.2 runs the exact fixture through the real gate on each pin, control included, 5 times. If the gate cannot settle (for example, a buggy release writes no status for one parent ref), or the winner is not stable, the case cannot be represented: D-025 (multiple delegation refs, an authored case in Phase 2) then stays open, and the owner decides between a gate change and deferring D-025 past the phase |
 | `delegation-mixed-backendrefs` | A rule with a delegation ref and a Service ref | The Service ref is dropped and the children serve. Needs the loader change of §9.1 |
 | `https-sni` | Two HTTPS listeners on one port; SNI selects the chain | §5.3 rows 1 and 4; `certificate` proven |
 | `https-sni-unknown` | SNI matches no listener | Two variants: `tls-refused` with a control; and with a catch-all listener, a `match` whose certificate does not name the SNI |
@@ -284,7 +290,7 @@ Sub-phase 2.2 starts with a feasibility step for these, each with negative tests
 
 ### 9.2 Repeated executions (D-045; review #2)
 
-A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The runner sets up, gates and runs the case `n` times, each from a clean namespace set, with setup retries inside each execution (P1 §4.4). The report keeps every execution's results. Coverage expects `n` results per request and counts the case only if all pass (§4.2). The capture comes from the last execution, which `manifest.yaml` names.
+A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The runner sets up, gates and runs the case `n` times, each from a clean namespace set, with setup retries inside each execution (P1 §4.4). The report keeps every execution's results. Coverage expects `n` results per request and counts the case only if all pass (§4.2). Each execution gets its own capture (§7.4).
 
 **Adapting kgateway files** follows P1 §12. The sources were checked at v2.3.11, v2.4.8 and v2.5.2 (`test/e2e/features/route_delegation/testdata/`, `test/e2e/features/routereplacement/testdata/`, `translator/gateway/testutils/inputs/delegation/`). Each case records its source tag.
 
