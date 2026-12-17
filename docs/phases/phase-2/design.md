@@ -1,6 +1,6 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after four cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r4`; all findings accepted). For the owner's approval.
+**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted). For the owner's approval.
 **Date:** 2026-12-17
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
@@ -152,6 +152,7 @@ New loader checks:
 
 - `sni` only with `https`. `tls-refused` only on an `https` request, and its control is `https` too.
 - `certificate` only on an `https` request whose outcome completes a handshake (`match`, `no-match`, `replaced`); never on `tls-refused`, which by definition saw no ServerHello.
+- `tls-refused` allows no routing fields, like `no-listener` today: no `route`, `rule`, `backend`, `backends`, `listener` or `chain`.
 - These rules apply to the effective expectation on every minor in range, overrides included (P1 §4.6). The schema states them where it can, as it does for the other outcomes.
 - Every `certificateRefs` entry of a listener names a Secret in `tls`, in the same namespace or with a ReferenceGrant in the case.
 - A `tls` Secret's namespace is one of the case's Namespaces, so setup and admission create it before the Secret. A fixture exercises a cross-namespace reference with its ReferenceGrant through admission and kind setup, and one without the grant is rejected.
@@ -239,7 +240,7 @@ Captures are built by their own exporter, separate from failure diagnostics, whi
 
 ### 7.5 Completeness (review #6)
 
-The coverage job builds `captures-<sha>.tar.gz`. From the corpus, matrix and accepted reports it derives the exact set of capture keys: every request of every case it lists in `coverage.yaml`. It fails if the archive misses a key, holds one twice, or holds a key of an unlisted case or another patch or profile. Every file a manifest names must exist and validate.
+Each shard job runs the exporter (§7.3) on its own accepted snapshots and uploads the sanitized captures as `captures-<minor>-<profile>-<i>of<n>`, next to its report. Raw dumps never leave the shard job, except as failure diagnostics. The coverage job downloads every shard's captures and builds `captures-<sha>.tar.gz`. An empty shard uploads an empty set, so a missing upload is an error. From the corpus, matrix and accepted reports it derives the exact set of capture keys: every request of every case it lists in `coverage.yaml`. It fails if the archive misses a key, holds one twice, or holds a key of an unlisted case or another patch or profile. Every file a manifest names must exist and validate.
 
 ## 8. Publication (D-043)
 
