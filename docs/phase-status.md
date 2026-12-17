@@ -19,9 +19,9 @@ Status: design and plan approved (2026-11-29). Steps 1.1 (#3), 1.2 (#4), 1.3 (#5
 - [x] Q5a Owner reviews and merges the step 1.3 PR (#5, 2026-12-01)
 - [x] Q6 Plan step 1.4 — CI, docs, PR #5 follow-ups (D-033; reviews 1.4-codex, -r2, -r3, -r4), merged as #6 (2026-12-02)
 - [x] Q6a Rename `createOrder` to `creationOrder` with `Kind/namespace/name` entries (D-034; reviews creation-order-codex, -r2, -r3), merged as #7 (2026-12-02)
-- [ ] Q6b Pre-release fixes: README "Using the cases", release-check consumer and runner tests, CHANGELOG, status docs (D-035) ← CURRENT
+- [x] Q6b Pre-release fixes: README "Using the cases", release-check consumer and runner tests, CHANGELOG, status docs (D-035), merged as #8 (2026-12-17, `64e5eec`)
 - [x] Q7 Cross-model phase review of `git diff <base>..HEAD` → `reviews/phase-codex.md`, with triage; accepted findings fixed or tracked — reviews/phase-codex.md, -r2 … -r5 (triaged; 9 fixed)
-- [ ] Q8 Pre-release PR: release gate on the candidate (pre-release check, freeze, every CI workflow green on the SHA)
+- [ ] Q8 Pre-release PR: release gate on the candidate (pre-release check, freeze, every CI workflow green on the SHA) ← CURRENT
 - [ ] Q9 Owner approves; tag root `v0.1.0`; `release-check` on the tag passes
 - [ ] Q10 Release PR: `runner/go.mod` requires root `v0.1.0`; merged with green CI
 - [ ] Q11 Owner approves; tag `runner/v0.1.0`; `release-check` on the tag passes
@@ -59,3 +59,4 @@ None open. Answers recorded in D-027; design and plan approved 2026-11-29.
 - 2026-11-29: kgateway patches checked with `gh release list`: latest are v2.3.11, v2.4.8 and v2.5.2. The route order and listener translator files at v2.4.8 and v2.5.2 are byte-identical to v2.4.7 and v2.5.1 (same git blob SHAs).
 - 2026-11-29: the first consumer's Phase 9 plan must accept Phase 1 coverage (2.5 only) until Phase 2; handled on the consumer side.
 - 2026-12-04: the lifecycle now has a release gate; the tags move after the phase review (D-035).
+- 2026-12-17: release gate for root `v0.1.0`. Release diff `ca95d5b..64e5eec` is covered by reviews/phase-codex.md (`ca95d5b..78825d9`) and r2–r5 (`78825d9..df8f0b1`); `df8f0b1..64e5eec` adds only review files and status, and the merge tree equals the reviewed PR head. Pre-release check: the README consumer path (`go get` at `64e5eec`, `Load`, `Select`) gives 14 cases for 2.5 and none for 2.4, as documented. This record commit dates the CHANGELOG only.
