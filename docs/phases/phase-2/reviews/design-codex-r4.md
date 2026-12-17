@@ -24,6 +24,7 @@ cli: codex · resolved_model: gpt-6.3-astra · status: ok
 2. **P2 · correctness · The HTTPS schema leaves contradictory refusal expectations valid.** Section 5.1 restricts `sni` and `certificate` to HTTPS, but gives `tls-refused` no corresponding scheme restriction. It also permits `certificate` on any HTTPS expectation even though the refusal proof requires that no ServerHello arrived. The current schema explicitly excludes incompatible evidence fields from negative outcomes. Without equivalent rules, a consumer can load an HTTP request that expects a TLS refusal or a refusal that claims a certificate was presented. Require `scheme: https` for the refusal and its control, prohibit `certificate` on `tls-refused`, and validate these constraints for the effective expectation on every applicable minor, including overrides. [Design §5.1](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/design.md:139) · [Design §5.2](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/design.md:164) · [case.schema.json:241](/Users/ddoyle/Development/claude/kgateway-route-conformance/schema/v1alpha1/case.schema.json:241)
 
 I edited no files. The green `64e5eec` baseline is author-reported. I did not rerun tests or kind.
+
 ## Triage
 | # | Finding | Dimension | Source | Decision | Note |
 |---|---|---|---|---|---|

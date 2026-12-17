@@ -21,6 +21,7 @@ Both Round 4 findings are **resolved in the design and plan**. I found two new P
 2. **P2 · architecture · The coverage job has no specified input for assembling the capture bundle.** The accepted snapshot lives in the runner shard that served the request. The workflow specifies uploads for reports and failure diagnostics, while the separate coverage job is responsible for building the archive. The plan never specifies how sanitized captures move between those jobs. Define a per-shard handoff that exports and uploads sanitized captures on the runner, then assembles them in coverage. Make the CI acceptance check exercise assembly across multiple shards, including an empty shard. [Design §4.3](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/design.md:123) · [Design §7.1](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/design.md:196) · [Design §7.5](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/design.md:240) · [Plan 2.4](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/phases/phase-2/implementation-plan.md:59)
 
 No files were edited. The green baseline is author-reported. I did not rerun tests or kind.
+
 ## Triage
 | # | Finding | Dimension | Source | Decision | Note |
 |---|---|---|---|---|---|

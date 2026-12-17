@@ -314,6 +314,7 @@ Before implementation begins, I would resolve the two P1 findings and amend the 
 The four-stage sequence otherwise makes sense. Keep the early kind checks, add the missing feasibility checks, and separate publication permissions from capture production.
 
 **Review limitations:** This was a read-only document and code review. I did not rerun tests or kind experiments. The author’s green baseline establishes the current implementation's health. It does not exercise the proposed changes. The sandbox blocked the GitHub API source check, and the escalation request failed, so I could not independently verify the upstream fixture or the three-tag source claims. Finding 10 identifies the local loader constraint and leaves the exact upstream policy resource shape for verification. No files were edited.
+
 ## Triage
 | # | Finding | Dimension | Source | Decision | Note |
 |---|---|---|---|---|---|

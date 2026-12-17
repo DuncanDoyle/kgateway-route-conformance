@@ -54,6 +54,7 @@ All eight Phase 1 carry-over items have a planned home. The 2.3 and 2.4 CI cells
 I would retain D-044. Recording repeatable behavior on the named patches follows D-002 and serves exact-patch predictors. The issue note and exclusion from `gateway-api-core` preserve the distinction an upstream audience needs. The fixture still has to demonstrate the discrepancy under the reference runner before it can become a verified expectation. [decisions.md:11](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/decisions.md:11), [decisions.md:300](/Users/ddoyle/Development/claude/kgateway-route-conformance/docs/decisions.md:300)
 
 Reviewed `218fe60` and the revision from `00c935a` without editing files. I did not rerun tests or kind. The green `64e5eec` baseline is author-reported. The GitHub API connection failed and the escalation request was rejected, so I did not independently verify the upstream source claims.
+
 ## Triage
 | # | Finding | Dimension | Source | Decision | Note |
 |---|---|---|---|---|---|
