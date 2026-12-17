@@ -1,6 +1,6 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after three cross-model design review rounds (`reviews/design-codex.md`, `-r2`, `-r3`; all findings accepted). For the owner's approval.
+**Status:** Draft, revised after four cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r4`; all findings accepted). For the owner's approval.
 **Date:** 2026-12-17
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
@@ -150,7 +150,9 @@ Cases never hold key material: Secret is not a known resource kind (P1 §4.5), s
 
 New loader checks:
 
-- `sni` only with `https`.
+- `sni` only with `https`. `tls-refused` only on an `https` request, and its control is `https` too.
+- `certificate` only on an `https` request whose outcome completes a handshake (`match`, `no-match`, `replaced`); never on `tls-refused`, which by definition saw no ServerHello.
+- These rules apply to the effective expectation on every minor in range, overrides included (P1 §4.6). The schema states them where it can, as it does for the other outcomes.
 - Every `certificateRefs` entry of a listener names a Secret in `tls`, in the same namespace or with a ReferenceGrant in the case.
 - A `tls` Secret's namespace is one of the case's Namespaces, so setup and admission create it before the Secret. A fixture exercises a cross-namespace reference with its ReferenceGrant through admission and kind setup, and one without the grant is rejected.
 - An HTTPS listener has a `tls` block with `mode: Terminate` (kgateway builds no TLS config without a mode).
@@ -196,6 +198,7 @@ The contract is P1 §9.7. Phase 2 builds it and settles the open points.
 - A gate pass yields one snapshot: the raw `/config_dump` and `/server_info` bytes, the case objects with status, the proxy Pod's name, UID and restart count, and the read time. The runner keeps it with the attempt.
 - If a probe invalidates the attempt (P1 §9.4), its snapshot is dropped with it. Only the snapshot of the attempt whose results were accepted is used.
 - The settled fingerprint after each request decides whether the attempt stands. It is not merged into the capture. A capture may add post-request facts only under a separate `after` key.
+- The fingerprint also covers every port a case probes for `no-listener` or `tls-refused`: listener presence, its version and, for HTTPS, its filter chains. The gate does not need a listener there, but a change on that port invalidates the attempt. Today the fingerprint covers only the ports the gate waits on, so a listener appearing or vanishing on a refused port would go unnoticed. A test changes only that port on the same Pod, with every other version held steady.
 
 ### 7.2 Joins by evidence class (review #7)
 

@@ -41,7 +41,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 |---|---|
 | Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3, and that the listener's `no_filter_chain_match` counter rises by one for a refused handshake and not for a tunnel loss (design §5.2) | Noted in the brief; a different result changes the design first |
 | Schema: `https`, `sni`, `tls`, `tls-refused`, `certificate` (design §5.1) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
-| Loader checks of design §5.1 | One negative fixture per check |
+| Loader checks of design §5.1 | One negative fixture per check, including `tls-refused` on `http`, `certificate` on `tls-refused`, and an override that breaks a rule on one minor only |
 | Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
 | `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener) and the negative kind cases of design §10 | Green on every minor, in CI |
 | Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
@@ -52,7 +52,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | Item | Done when |
 |---|---|
 | Feasibility on kind, one passing case per minor (2.3 without route source metadata): which dump entries and cluster names support the joins; that the redacted dump stays usable; that `replaced`, `no-match` and a shared marker can be represented; that the archive alone resolves a route's marker backend and port, using only its schema and layout | Recorded in the brief; gaps change the design first |
-| Accepted snapshot per execution (design §7.1) | Unit test: an invalidated first attempt with a different dump never reaches a capture |
+| Accepted snapshot per execution; fingerprint covers refused ports (design §7.1) | Unit tests: an invalidated first attempt with a different dump never reaches a capture; a listener change on a refused port alone invalidates the attempt |
 | `join.yaml` by evidence class (design §7.2) | A fixture per row |
 | Allow-list exporter, fail-closed extensions, `authored`/`live` objects (design §7.3); inventory per pin | Seeded-credential test passes (unknown extension included); a creation-order capture shows the live timestamps; inventory in the design |
 | Identity and manifest, one capture per execution (design §7.4); `schema/capture/v1alpha1` | Every capture of a CI run validates; `tie-namespace-name` has three per request |
