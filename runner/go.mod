@@ -2,10 +2,11 @@ module github.com/DuncanDoyle/kgateway-route-conformance/runner
 
 go 1.26.0
 
-// Source builds take the root module from go.work. The release PR adds the
-// requirement on the root tag; there is no root tag yet.
+// Source builds take the root module from go.work. A released runner requires
+// the root tag of the same version (design §11.4).
 
 require (
+	github.com/DuncanDoyle/kgateway-route-conformance v0.1.0
 	go.yaml.in/yaml/v3 v3.0.6
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
