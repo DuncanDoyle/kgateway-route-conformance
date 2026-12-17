@@ -1,0 +1,59 @@
+chain-evidence: the expected leaf rule redirects, so no echo reflects the
+evidence headers. Overlays chain.txtar.
+
+-- cases/chain/case.yaml --
+schemaVersion: v1alpha1
+name: chain
+description: The chain ends at a redirect, which cannot show the parent headers.
+kgateway: {min: "2.5"}
+features: [delegation, chain-evidence]
+resources: [gateway.yaml, routes.yaml]
+nonForwarding:
+  - route: {namespace: apps, name: leaf}
+    rule: {index: 0}
+    signature: {status: 301, headers: {location: "http://example.com/new"}}
+requests:
+  - name: via-a
+    request: {port: 8080, host: example.com, path: /a/x}
+    expect:
+      outcome: match
+      route: {namespace: apps, name: leaf}
+      rule: {index: 0}
+      chain: ["infra/root#0", apps/leaf]
+  - name: via-b
+    request: {port: 8080, host: example.com, path: /b/x}
+    expect:
+      outcome: match
+      route: {namespace: apps, name: leaf}
+      rule: {index: 1}
+      chain: ["infra/root#1", apps/leaf]
+-- cases/chain/routes.yaml --
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: root, namespace: infra}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [example.com]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: x-rc-via-infra.root.0, value: "1"}]}
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: leaf, namespace: apps}]
+    - matches: [{path: {type: PathPrefix, value: /b}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: x-rc-via-infra.root.1, value: "1"}]}
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: leaf, namespace: apps}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: leaf, namespace: apps}
+spec:
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /a/x}}]
+      filters:
+        - type: RequestRedirect
+          requestRedirect: {path: {type: ReplaceFullPath, replaceFullPath: /new}, statusCode: 301}
+    - matches: [{path: {type: PathPrefix, value: /b/x}}]
+      backendRefs: [{name: leaf-b, port: 8000}]

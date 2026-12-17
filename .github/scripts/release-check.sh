@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Release checks of design §11.4. Everything runs with GOWORK=off, so only
-# published module versions count, never the source of this checkout.
+# Release checks of design §11.4. Everything runs with GOWORK=off, so the runner
+# builds only against a published root version, never this checkout's root.
 #
+#   release-check.sh main [<before>]    # every push to main: the pre-tag gate on that exact commit
 #   release-check.sh pr <base> <head>   # any PR; checks only when it changes runner/go.mod or go.sum
 #   release-check.sh root-tag <tag>     # tag v0.y.z of the root module
 #   release-check.sh runner-tag <tag>   # tag runner/v0.y.z of the runner module
@@ -14,6 +15,11 @@ root=github.com/DuncanDoyle/kgateway-route-conformance
 repo=$(git rev-parse --show-toplevel)
 work="${RELEASE_CHECK_DIR:-${RUNNER_TEMP:?set RELEASE_CHECK_DIR or RUNNER_TEMP}}/release-check"
 mkdir -p "$work"
+
+# Paths outside the root module's content. Everything else (Go files, go.mod,
+# go.sum, cases/, schema/, coverage.yaml, versions.yaml, testdata/) must be the
+# same at the required root tag and at the runner release commit.
+notRoot=(':!runner' ':!docs' ':!.github' ':!/README.md' ':!/CHANGELOG.md' ':!/CONTRIBUTING.md')
 
 fail() { echo "::error::$*"; exit 1; }
 
@@ -47,6 +53,26 @@ check_build() {
   echo "runner from runner/go.mod reports corpus $got"
 }
 
+# same_corpus fails unless the root module at tag v equals this commit's root, so
+# kind CI on this commit ran the corpus the released runner embeds.
+same_corpus() {
+  local v=$1 diff
+  git -C "$repo" rev-parse -q --verify "refs/tags/$v" > /dev/null ||
+    fail "tag $v is not in this checkout; fetch tags"
+  diff=$(git -C "$repo" diff --name-only "$v" HEAD -- . "${notRoot[@]}") ||
+    fail "git diff $v HEAD failed"
+  [ -z "$diff" ] || fail "the root module changed since $v, so kind CI did not run the corpus the runner embeds: ${diff//$'\n'/ }"
+  echo "root module at HEAD equals $v"
+}
+
+# check_released_runner runs every check of a runner that requires a root tag.
+check_released_runner() {
+  same_corpus "$(required)"
+  check_build
+  # The runner's own tests, built against the required root version.
+  go -C "$repo/runner" test ./...
+}
+
 # retry runs a command up to 5 times; the module proxy can lag a new tag.
 retry() {
   local i
@@ -58,7 +84,115 @@ retry() {
   return 1
 }
 
+# new_consumer writes a clean consumer module outside the repo. It loads the
+# root's cases and checks that Select("2.5", default) returns exactly the cases
+# that coverage.yaml lists for the 2.5 pin in versions.yaml, both read as plain
+# files from the root module directory given as its argument, with nothing skipped.
+new_consumer() {
+  mod="$work/consumer"
+  rm -rf "$mod"
+  mkdir -p "$mod"
+  cat > "$mod/main.go" <<'EOF'
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+
+	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"go.yaml.in/yaml/v3"
+)
+
+func main() {
+	if err := check(os.Args[1]); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+// check compares Select("2.5", default) with coverage.yaml and versions.yaml
+// read as plain files from the root module in dir.
+func check(dir string) error {
+	c, err := rc.Load()
+	if err != nil {
+		return err
+	}
+	if len(c.Skipped()) > 0 {
+		return fmt.Errorf("%d skipped cases: %v", len(c.Skipped()), c.Skipped())
+	}
+	var versions struct {
+		Minors map[string]string `yaml:"minors"`
+	}
+	var coverage struct {
+		Cases map[string][]struct{ Patch, Profile string } `yaml:"cases"`
+	}
+	for file, out := range map[string]any{"versions.yaml": &versions, "coverage.yaml": &coverage} {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			return err
+		}
+		if err := yaml.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+	}
+	pin := versions.Minors["2.5"]
+	var want []string
+	for name, vs := range coverage.Cases {
+		if slices.ContainsFunc(vs, func(v struct{ Patch, Profile string }) bool {
+			return v.Patch == pin && v.Profile == rc.DefaultProfile
+		}) {
+			want = append(want, name)
+		}
+	}
+	slices.Sort(want)
+	var got []string
+	for _, cs := range c.Select("2.5", rc.DefaultProfile) {
+		got = append(got, cs.Name)
+	}
+	if len(want) == 0 || !slices.Equal(got, want) {
+		return fmt.Errorf("Select(2.5, default) = %v, coverage.yaml lists %v for %s", got, want, pin)
+	}
+	fmt.Printf("loaded %d cases; Select(2.5, default) returns the %d that coverage.yaml lists for %s\n", len(c.Cases()), len(got), pin)
+	return nil
+}
+EOF
+  go -C "$mod" mod init example.com/consumer
+}
+
+# run_consumer finishes the consumer's go.mod and runs it on the root module directory.
+run_consumer() {
+  # The yaml module is already in the build list as a dependency of the root.
+  go -C "$mod" mod tidy
+  go -C "$mod" run . "$(go -C "$mod" list -m -f '{{.Dir}}' "$root")"
+}
+
 case "${1:-}" in
+main)
+  # Before a root tag exists: the root module of this exact commit, as a clean
+  # consumer sees it. On a release commit (the push changed runner/go.mod or
+  # go.sum) also the released runner, before its tag exists.
+  before=${2:-}
+  if [ -z "$before" ] || [[ "$before" =~ ^0+$ ]]; then
+    before=HEAD^
+  fi
+  check_runner_mod
+  new_consumer
+  go -C "$mod" mod edit -require="$root@v0.0.0" -replace="$root=$repo"
+  run_consumer
+  changed=$(git -C "$repo" diff --no-renames --name-only "$before" HEAD -- runner/go.mod runner/go.sum) ||
+    fail "git diff $before HEAD failed"
+  if [ -z "$changed" ]; then
+    echo "::notice::This push does not change runner/go.mod or runner/go.sum, so it is not a runner release commit. Runner release checks skipped."
+    exit 0
+  fi
+  if [ -z "$(required)" ]; then
+    echo "::notice::runner/go.mod does not require $root yet; the release PR adds it. Runner release checks skipped."
+    exit 0
+  fi
+  check_released_runner
+  ;;
 pr)
   base=${2:?base sha}
   head=${3:?head sha}
@@ -75,40 +209,13 @@ pr)
     echo "::notice::runner/go.mod does not require $root yet; the release PR adds it. Nothing to check."
     exit 0
   fi
-  check_build
+  check_released_runner
   ;;
 root-tag)
   tag=${2:?tag}
-  # A clean module outside the repo imports the tag and loads its cases.
-  mod="$work/consumer"
-  rm -rf "$mod"
-  mkdir -p "$mod"
-  cat > "$mod/main.go" <<'EOF'
-package main
-
-import (
-	"fmt"
-	"os"
-
-	rc "github.com/DuncanDoyle/kgateway-route-conformance"
-)
-
-func main() {
-	c, err := rc.Load()
-	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
-	if len(c.Cases()) == 0 || len(c.Skipped()) > 0 {
-		fmt.Printf("%d cases, %d skipped\n", len(c.Cases()), len(c.Skipped()))
-		os.Exit(1)
-	}
-	fmt.Printf("loaded %d cases\n", len(c.Cases()))
-}
-EOF
-  go -C "$mod" mod init example.com/consumer
+  new_consumer
   retry go -C "$mod" get "$root@$tag"
-  go -C "$mod" run .
+  run_consumer
   ;;
 runner-tag)
   tag=${2:?tag}
@@ -117,7 +224,7 @@ runner-tag)
   v=$(required)
   [ -n "$v" ] || fail "runner/go.mod at $tag does not require $root"
   [ "$v" = "$ver" ] || fail "runner/go.mod at $tag requires $root $v, want $ver"
-  check_build
+  check_released_runner
   # go install resolves runner module version $ver to the tag runner/$ver.
   retry env GOBIN="$work/bin" go install "$root/runner/cmd/runner@$ver"
   got=$("$work/bin/runner" version)
@@ -126,7 +233,7 @@ runner-tag)
   [ "$(corpus_of "$work/bin/runner")" = "$v" ] || fail "installed runner reports another corpus version, want $v"
   ;;
 *)
-  echo "usage: $0 pr <base> <head> | root-tag <tag> | runner-tag <tag>" >&2
+  echo "usage: $0 main [<before>] | pr <base> <head> | root-tag <tag> | runner-tag <tag>" >&2
   exit 2
   ;;
 esac

@@ -565,6 +565,10 @@ func (b *builder) expectation(field string, req *Request, gw *gateway, re rawExp
 		e.Evidence.Chain = EvidenceDeclared
 		if b.out.HasFeature(featureChainEvidence) {
 			e.Evidence.Chain = EvidenceProvenByHeader
+			// Only an echo reflects the parent rules' headers.
+			if e.Outcome != OutcomeMatch || ru == nil || ru.kind != ruleForwarding {
+				b.errs.add(0, field+".chain", "with chain-evidence the expected rule must forward to an echo backend, which reflects the evidence headers")
+			}
 		}
 	}
 	return e

@@ -14,6 +14,12 @@
 // [Corpus.Select] returns only the cases that CI proved on a minor and profile
 // (coverage.yaml). [Corpus.List] returns every case in range, marked verified or not.
 //
+// Coverage is joined to cases by name, patch and profile only. For [Load], the
+// embedded corpus and its coverage are the snapshot CI verified for this module
+// version. For [LoadFS], coverage.yaml is the caller's attestation: it is only
+// valid for an unmodified snapshot of the same tag, since an edited case keeps
+// its name and still reads as verified.
+//
 // # Newer cases
 //
 // The schema is closed, except the settings and header maps. When a case fails

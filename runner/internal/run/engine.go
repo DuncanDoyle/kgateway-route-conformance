@@ -425,8 +425,19 @@ func (e *Engine) probe(ctx context.Context, env CaseEnv, c *rc.Case, req *rc.Req
 	return ent
 }
 
-// sameResult compares the class and the marker or signature of two results.
+// sameResult compares the class, the marker or signature, and the reflected
+// chain evidence headers of two results, so every settled response carries
+// the same evidence.
 func sameResult(a, b classify.Result) bool {
 	x, y := report.ObservedFrom(a), report.ObservedFrom(b)
-	return x.Class == y.Class && x.Marker == y.Marker && x.Signature == y.Signature
+	return x.Class == y.Class && x.Marker == y.Marker && x.Signature == y.Signature &&
+		slices.Equal(viaHeaders(a), viaHeaders(b))
+}
+
+// viaHeaders returns the chain evidence headers an echo reflected; nil otherwise.
+func viaHeaders(r classify.Result) []string {
+	if r.Echo == nil {
+		return nil
+	}
+	return r.Echo.HeaderNames(classify.ViaHeaderPrefix)
 }

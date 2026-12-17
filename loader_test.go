@@ -143,6 +143,60 @@ func TestUnknownSchemaVersionSkipsWholeCase(t *testing.T) {
 	}
 }
 
+// TestNewerVersionWithNonJSONValueSkipped checks D-029 for a newer case whose new
+// field holds a value with no JSON form: an unquoted date. It is skipped, not a
+// load error, and v1alpha1 with the same value is still rejected.
+func TestNewerVersionWithNonJSONValueSkipped(t *testing.T) {
+	fsys := fixtureFS(t, "base.txtar")
+	f := "cases/base/case.yaml"
+	orig := string(fsys[f].Data)
+	fsys[f].Data = []byte(strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha2\nvalidFrom: 2026-12-01", 1))
+	c, err := LoadFS(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Skip{{Case: "base", Fields: []string{`schemaVersion: "v1alpha2"`}}}
+	if !reflect.DeepEqual(c.Skipped(), want) {
+		t.Fatalf("skipped = %+v", c.Skipped())
+	}
+	fsys[f].Data = []byte(strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha1\nvalidFrom: 2026-12-01", 1))
+	if _, err := LoadFS(fsys); err == nil {
+		t.Error("v1alpha1 with an unquoted date loaded")
+	}
+	// A forbidden value still rejects a newer case whose date stops the schema.
+	data := strings.Replace(orig, "schemaVersion: v1alpha1", "schemaVersion: v1alpha2\nvalidFrom: 2026-12-01", 1)
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}", "{method: HEAD, port: 8080, host: example.com, path: /zzz}", 1))
+	_, err = LoadFS(fsys)
+	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+		t.Errorf("v1alpha2 with HEAD and a date: err = %v", err)
+	}
+	// Only the request's method field is checked: a header named method is fine.
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}",
+		"{method: GET, headers: {method: HEAD}, port: 8080, host: example.com, path: /zzz}", 1))
+	if c, err := LoadFS(fsys); err != nil || len(c.Skipped()) != 1 {
+		t.Errorf("v1alpha2 with a header named method: err = %v", err)
+	}
+	// A non-string key in the request mapping does not hide the method.
+	fsys[f].Data = []byte(strings.Replace(data, "{port: 8080, host: example.com, path: /zzz}",
+		"{1: x, method: HEAD, port: 8080, host: example.com, path: /zzz}", 1))
+	_, err = LoadFS(fsys)
+	if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+		t.Errorf("v1alpha2 with HEAD next to a numeric key: err = %v", err)
+	}
+	// An alias or a merge key does not hide the method either.
+	for name, c := range map[string]struct{ anchor, request string }{
+		"alias": {"verbs: {head: &verb HEAD}", "{method: *verb, port: 8080, host: example.com, path: /zzz}"},
+		"merge": {"shared: &req {method: HEAD}", "{<<: *req, port: 8080, host: example.com, path: /zzz}"},
+	} {
+		d := strings.Replace(data, "validFrom: 2026-12-01", "validFrom: 2026-12-01\n"+c.anchor, 1)
+		fsys[f].Data = []byte(strings.Replace(d, "{port: 8080, host: example.com, path: /zzz}", c.request, 1))
+		_, err = LoadFS(fsys)
+		if err == nil || !strings.Contains(err.Error(), `case "base": requests[1].request.method: value "HEAD" is not allowed`) {
+			t.Errorf("v1alpha2 with HEAD by %s: err = %v", name, err)
+		}
+	}
+}
+
 // TestEmptyEnumValueIsUnknown checks that an empty string in a closed enum without
 // a forbidden value reads as unknown, not forbidden.
 func TestEmptyEnumValueIsUnknown(t *testing.T) {
@@ -271,6 +325,7 @@ func TestChainChecks(t *testing.T) {
 		{"07-chain-unnamed.txtar", 7, "requests[0].expect.chain[0]", "every parent entry names its rule"},
 		{"07-chain-rule.txtar", 7, "requests[0].expect.chain[0]", "rule 2 of infra/root does not delegate to apps/leaf"},
 		{"00-chain-foreign-header.txtar", 0, "routes.yaml: HTTPRoute infra/root spec.rules[1]", "adds x-rc-via-infra.root.0, but a rule may add only its own evidence header x-rc-via-infra.root.1"},
+		{"00-chain-non-forwarding.txtar", 0, "requests[0].expect.chain", "the expected rule must forward to an echo backend"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
