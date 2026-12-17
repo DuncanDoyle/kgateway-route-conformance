@@ -260,24 +260,24 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 ## D-037 — Phase 2 covers kgateway 2.3, 2.4 and 2.5 only (2026-12-17, phase 2)
 **Context:** The owner was asked whether Phase 2 should also cover 2.1 (latest v2.1.3, Gateway API v1.4.0) and 2.2 (latest v2.2.9, v1.4.1). Route order is the same from 2.1 to 2.3, but the listener code and CRDs differ.
 **Decision:** (user, 2026-12-17) 2.3–2.5 only. 2.1 and 2.2 are out of support.
-**Alternatives:** Add 2.2, or 2.1 and 2.2: two more cells per profile for minors nobody supports.
+**Alternatives:** Add 2.2, or 2.1 and 2.2: more cells for minors nobody supports.
 **Consequences:** `versions.yaml` keeps its three pins. Design phase 2 §2.
 
 ## D-038 — Every case on every pinned minor in its range (2026-12-17, phase 2; extends D-006)
 **Context:** Phase 1 proved cases on 2.5 only. The minors differ in sort keys, listener isolation and CRDs (design phase 2 §3.1).
-**Decision:** (our call) CI runs each case on every pinned minor in its range. A behaviour that does not exist on a minor narrows the range; a behaviour that differs uses an override whose reason cites the source file and tag. No case asserts the status condition of a replaced rule.
+**Decision:** (our call) CI runs each case on every pinned minor in its range, in the cell of its profile. A behaviour that does not exist on a minor narrows the range; a behaviour that differs uses an override whose reason cites the source file and tag. No case asserts the status condition of a replaced rule, and no case repeats a rule name.
 **Alternatives:** Copied cases per minor: P1 §7 already rules them out.
 **Consequences:** Design phase 2 §3.2; guards in §3.3.
 
-## D-039 — Shards per runner cell (2026-12-17, phase 2)
-**Context:** About 50 s per case; 37 cases put one cell over 30 minutes.
-**Decision:** (our call) A cell runs in `n` shards; a case goes to shard `fnv32(name) mod n`. Coverage joins the shards of a cell and fails on a missing, repeated or mixed shard.
+## D-039 — Shards, with coverage derived from the corpus and matrix (2026-12-17, phase 2; amends D-021)
+**Context:** About 50 s per case; the `default` cell of 2.5 will hold about 34 cases. The design review (`reviews/design-codex.md` #3) showed that coverage checked only what the reports themselves claimed.
+**Decision:** (our call) A cell runs in `n` shards from the matrix; a case goes to shard `fnv32(name) mod n`. Coverage derives the expected (cell, shard, case, request, execution) set from the corpus and the matrix, and rejects a wrong shard count, a misplaced case, a missing shard, missing, unexpected and duplicate results. Shard counts follow a measured 30-minute target per job.
 **Alternatives:** A shared Gateway per batch: cases would share a proxy, so one case's routes could change another's winner.
-**Consequences:** Report header gains the shard; design phase 2 §4.
+**Consequences:** Report header gains cell and shard; design phase 2 §4.
 
 ## D-040 — HTTPS cases (2026-12-17, phase 2; supersedes D-008)
-**Context:** The roadmap adds HTTPS listeners with SNI. Cases must not carry key material.
-**Decision:** (our call) Additive `v1alpha1` fields: `scheme: https`, `sni`, a top-level `tls` list of Secrets the runner generates, and the outcome `tls-refused` with a required control. Older loaders skip these cases.
+**Context:** The roadmap adds HTTPS listeners with SNI. Cases must not carry key material. The design review (#1) showed that a plain TLS client would turn its own verification errors into a refusal, and fail a correct catch-all listener.
+**Decision:** (our call) Additive `v1alpha1` fields: `scheme: https`, `sni`, a top-level `tls` list of Secrets the runner generates from a per-case CA, an optional proven `certificate`, and the outcome `tls-refused` with a control that must pass. The client checks only the chain to the case CA, never names; `tls-refused` needs an alert or close after the ClientHello; anything else is `setup-failed`.
 **Alternatives:** Secrets in case files: key material in a public corpus, and the loader would have to allow the Secret kind.
 **Consequences:** Design phase 2 §5; `v0.2.0` is a minor bump.
 
@@ -286,19 +286,24 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 **Decision:** (our call) A `weighted` cell per minor, with three weighted cases.
 **Consequences:** Design phase 2 §6.
 
-## D-042 — Captures from the gate snapshot, for every passing request (2026-12-17, phase 2; amends D-022)
-**Context:** Two carry-over items from Phase 1: captures must use the gate-validated snapshot of the serving Pod (`reviews/1.2-codex.md` #14), and the contract must say how passing requests without a marker are recorded (`reviews/1.3-codex.md` #4).
-**Decision:** (our call) The runner keeps the gate snapshot's raw dump and server info and captures from it. Every `pass` or `unprovable-declared` request gets a capture; `join.yaml` states per outcome what it joins. Secrets are dropped from dumps. Keys are names.
-**Consequences:** Design phase 2 §7.1–§7.3.
+## D-042 — Captures from the accepted snapshot, joined by evidence class (2026-12-17, phase 2; amends D-022)
+**Context:** Phase 1 carry-over: captures must use the gate-validated snapshot of the serving Pod (`reviews/1.2-codex.md` #14), and the contract must say how passing requests without a marker are recorded (`reviews/1.3-codex.md` #4). The design review added evidence classes (#7), snapshot selection (#8), redaction (#9), identity (#17) and completeness (#6).
+**Decision:** (our call) One snapshot per accepted gate pass; an invalidated attempt's snapshot is dropped. Every `pass` or `unprovable-declared` request gets a capture whose `join.yaml` keeps each fact's evidence class. A separate exporter keeps allow-listed config types and the case objects as written plus status, drops secrets and credential values, and names dropped types. Keys are scoped to a corpus release; Envoy names stay local to a dump. The coverage job checks the archive holds exactly the expected keys.
+**Consequences:** Design phase 2 §7.
 
-## D-043 — Release assets from the tagged commit's CI run (2026-12-17, phase 2)
-**Context:** The bundle and reports must belong to the exact tagged commit, and the tag already requires a green `ci` run on it.
-**Decision:** (our call) A `release` workflow on `v*` tags downloads the captures and reports of the `ci` run of that commit's push to `main` and attaches them. Only it has `contents: write`.
+## D-043 — Release assets from the trusted `main` run (2026-12-17, phase 2)
+**Context:** The bundle and reports must belong to the exact tagged commit. A SHA alone does not identify a trusted run (design review #4), and a PR cannot rehearse against a `main` run of its own commit (#5).
+**Decision:** (our call) A `release` workflow on `v*` tags selects the `ci.yaml` push run on `main` for the tag's commit (latest attempt, success, all artifacts present), validates the artifacts as data in a read-only job, and only then publishes from a job with `contents: write`. PRs test selection over recorded API responses; a rehearsal job runs against `main` and is part of the pre-release check.
 **Alternatives:** Run the runner again on the tag: a second kind run per minor, with results that could differ from the gated run.
-**Consequences:** Design phase 2 §7.4.
+**Consequences:** Design phase 2 §8; sub-phase 2.5 is separate from the capture work.
 
 ## D-044 — Known kgateway bugs are recorded as released behaviour (proposed 2026-12-17, phase 2; open question for the owner)
 **Context:** kgateway#14914 misroutes when one rule has several delegation backendRefs. The fix is in no pinned tag; it is backported to the 2.4 and 2.5 branches, not to 2.3.
-**Decision:** (proposed) Following D-002, the case records what the pinned tags do, with a `note` linking the issue. A pin move changes the expectation for that minor with runner evidence.
+**Decision:** (proposed; the design reviewer agrees) Following D-002, the case records what the pinned tags do, with a `note` linking the issue and naming the affected patches, outside `gateway-api-core`, and only if the winner is stable on kind. A pin move changes the expectation for that minor with runner evidence.
 **Alternatives:** Leave the case out until fixed patches are pinned.
-**Consequences:** Design phase 2 §8, §11.
+**Consequences:** Design phase 2 §9, §12.
+
+## D-045 — Repeated executions and `requires` (2026-12-17, phase 2; amends D-028)
+**Context:** P1 §4.4 runs `tie-namespace-name` three times, but coverage counts exactly one result per request (design review #2). The `v0.1.0` loader rejects an unknown resource kind as an error, which would fail a whole `LoadFS` of a newer corpus (#11).
+**Decision:** (our call) A case may set `executions: n`; coverage expects `n` results per request and counts the case only if all pass. A case that needs a kind or loader behaviour `v0.1.0` lacks sets `requires: [..]`, a field older loaders skip on. CI runs the tagged `v0.1.0` loader over the new corpus.
+**Consequences:** Design phase 2 §3.4, §9.2.

@@ -1,10 +1,10 @@
 # Phase 2 — Implementation plan
 
-**Status:** Draft, for the cross-model design review and the owner's approval.
+**Status:** Draft, revised after the cross-model design review (`reviews/design-codex.md`). For the owner's approval.
 **Design:** `docs/phases/phase-2/design.md`
 **Base:** set at Phase 2 start, after Phase 1 closes
 
-Four planned sub-phases, each one reviewable PR with green CI. Each starts by checking on kind the "(inferred)" facts it depends on; a fact that does not hold changes the design through `decisions.md` before code that depends on it. Planned sub-phases are reviewed at the phase review; each PR still gets the owner's review.
+Five planned sub-phases, each one reviewable PR with green CI and the owner's review. Each starts by checking on kind the "(inferred)" facts it depends on. A fact that does not hold changes the design through `decisions.md` before code that depends on it. Planned sub-phases are reviewed together at the phase review.
 
 ## Sub-phase 2.1 — Every case on every minor
 
@@ -12,52 +12,63 @@ Four planned sub-phases, each one reviewable PR with green CI. Each starts by ch
 |---|---|
 | Check on kind: v2.3.11 and v2.4.8 install with the pinned node image; admin, gate and port-forward work as on 2.5 | Noted in the brief; a failure changes the design first |
 | `runner/versions/2.3.yaml`, `2.4.yaml` (design §3.3) | Values match design §3.1 and the tags' `go.mod` |
-| Guards of design §3.3 (versions, matrix, profiles, profile names) | Each guard has a test that fails on a broken fixture |
-| Shards (design §4.1): `-shard i/n`, `shards` in the matrix, shard in the report header | Unit tests: assignment stable and total; flag validation |
-| Coverage over shards (design §4.2) | Unit tests: missing, repeated and mixed-digest shards fail |
-| Report artifacts with retention; merged `reports-<minor>` (design §4.3) | Present in a CI run |
-| `release-check` over every cell (design §4.4) | Passes on the PR's `main`-mode run |
-| The 14 Phase 1 cases on 2.3 and 2.4 | All green on kind in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
+| Guards of design §3.3 | Each has a test that fails on a broken fixture |
+| Shards (design §4.1, §4.3): runner flags, `shards` in the matrix, `<i>of<n>` names, shard in the report header | Unit tests: assignment stable and total; flag validation. Workflow fixture: multi-shard cell, unsharded cell, empty shard, failed shard |
+| Coverage from corpus and matrix (design §4.2) | Unit tests reject wrong `shards`, a misplaced case, a missing shard, missing, unexpected and duplicate results |
+| Report artifacts with retention; `reports-<minor>` (design §4.4) | Present in a CI run |
+| `release-check` over every cell (design §4.5) | Passes in `main` mode on the PR |
+| The 13 Phase 1 cases with `min: "2.3"` on 2.3; all 14 on 2.4 | Green in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
 | `coverage.yaml` lists 2.3.11 and 2.4.8 | The coverage job reproduces it |
+| Run time | Slowest job per cell measured and under 30 minutes (design §4.1); shard counts set from the measurement |
 
 ## Sub-phase 2.2 — HTTP seed cases and the weighted profile
 
 | Item | Done when |
 |---|---|
-| Check on kind: does `replacement-invalid-matcher` drop the rule with the default profile? (design §8) | Answer recorded; if not, the case states the default behaviour and a `strict` profile goes to the owner as a question |
-| The HTTP cases of design §8: the P1 §12 list (without `https-sni`), plus `delegation-mixed-backendrefs` | Each validates, passes admission on every minor in range, and is green on kind; overrides cite design §3.1 |
-| `delegation-multiple-delegates-per-rule` | Per the owner's answer to open question 1 |
-| `weighted` cells for 2.3, 2.4, 2.5; `delegation-route-weight`, `route-weight-standalone`, `route-weight-delegated-child` | Green on all three weighted cells |
-| `tie-namespace-name` retry (design §8) | A forced timestamp mismatch gives `setup-failed` after 3 tries (unit test); the case is green |
-| CHANGELOG entries | Every new case listed |
+| Feasibility (design §9.1): mixed backendRefs in the loader model; the policy kind of `replacement-invalid-policy` at the three tags; `replacement-invalid-matcher` with the default profile; the #14914 winner stable over 5 runs | Each answered on kind or from source and recorded; open points go to the owner before authoring |
+| Loader: mixed rules are delegating; policy kind allow-listed; `requires` (design §3.4) | Negative tests keep every existing check |
+| `executions` (design §9.2) | Unit tests: `n` results expected per request; one failed execution fails the case; capture source named |
+| `v0.1.0` loader test (design §3.4) | CI runs the tagged loader over the corpus: exact loaded and skipped sets, no error |
+| HTTP cases of design §9 (P1 §12 list without `https-sni`, plus `delegation-mixed-backendrefs`) | Each validates, passes admission on every minor in range and is green in CI; overrides cite design §3.1 |
+| `delegation-multiple-delegates-per-rule` | Per the owner's answer to open question 1 and the stability check |
+| `weighted` cells for 2.3, 2.4, 2.5; `delegation-route-weight`, `route-weight-standalone`, `route-weight-delegated-child` | Green on the three weighted cells |
+| CHANGELOG | Every new case listed |
 
 ## Sub-phase 2.3 — HTTPS with SNI
 
 | Item | Done when |
 |---|---|
 | Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3 | Noted in the brief; a different result changes the design first |
-| Schema: `scheme: https`, `sni`, top-level `tls`, outcome `tls-refused` (design §5.1) | Schema tests; compatibility fixtures show a `v0.1.0`-style view skips each |
+| Schema: `https`, `sni`, `tls`, `tls-refused`, `certificate` (design §5.1) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
 | Loader checks of design §5.1 | One negative fixture per check |
-| Runner: Secret generation, TLS client over the port-forward, `tls-refused` classification, gate waits for TLS chains | Unit tests over recorded handshakes; a stream error before the ClientHello stays `setup-failed` |
-| `https-sni`, `https-sni-unknown` | Green on every minor |
+| Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains | Unit tests over recorded handshakes for every class in design §10 |
+| `https-sni`, `https-sni-unknown` (both variants) and the negative kind cases of design §10 | Green on every minor, in CI |
 | README, CONTRIBUTING: HTTPS cases | Updated |
 
-## Sub-phase 2.4 — Capture bundle and release assets
+## Sub-phase 2.4 — Capture bundle
 
 | Item | Done when |
 |---|---|
-| Runner keeps the gate snapshot's raw `config_dump` and `server_info` (design §7.1) | Unit test: a capture uses the gate snapshot, never a fresh read |
-| Captures for every passing request, `join.yaml` per outcome (design §7.2) | Unit tests per outcome over recorded dumps; "not unique" when several entries target one cluster |
-| Redaction (design §7.3) | Unit test over a dump with a secret and an inline key |
-| `schema/capture/v1alpha1` | Every capture of a CI run validates |
-| Coverage job builds `captures-<sha>.tar.gz` with proven cases only | Present in a CI run |
-| `release` workflow (design §7.4), with a dry-run on PRs that change it | Dry-run green; finds the `main` run by SHA |
+| Feasibility on kind, one passing case per minor (2.3 without route source metadata): which dump entries and cluster names support the joins; that the redacted dump stays usable; that `replaced`, `no-match` and a shared marker can be represented; that the archive reads with only its schema and layout | Recorded in the brief; gaps change the design first |
+| Accepted snapshot per execution (design §7.1) | Unit test: an invalidated first attempt with a different dump never reaches a capture |
+| `join.yaml` by evidence class (design §7.2) | A fixture per row |
+| Allow-list exporter and redaction (design §7.3); kept-types inventory per pin | Seeded-credential test passes; inventory in the design |
+| Identity and manifest (design §7.4); `schema/capture/v1alpha1` | Every capture of a CI run validates |
+| Archive completeness (design §7.5) in the coverage job | Unit tests: missing, duplicate and foreign keys fail; present in a CI run |
 | README: how a config viewer reads the bundle | Updated |
+
+## Sub-phase 2.5 — Release assets
+
+| Item | Done when |
+|---|---|
+| `release` workflow (design §8.1): read-only selection and validation job, write job that only publishes | Run selection tests over recorded API responses (design §8.2 point 1) |
+| Rehearsal job on `main` (design §8.2 point 2) | Green on `main` after merge |
+| CONTRIBUTING: release steps include the rehearsal and the expired-artifact path | Updated |
 
 ## Phase close and release `v0.2.0`
 
 1. Cross-model phase review of `git diff <base>..HEAD`, with triage; accepted findings fixed or tracked.
-2. Release gate (agentic-engineering-sdlc, Releases): review covers `v0.1.0..candidate`; pre-release check (the README consumer path for 2.3, 2.4 and 2.5; `weighted` selection; download and read the bundle of a dry run); freeze.
+2. Release gate (agentic-engineering-sdlc, Releases): review covers `v0.1.0..candidate`; pre-release check: the README consumer path for 2.3, 2.4 and 2.5, `weighted` selection, the `release` rehearsal on the candidate, and reading one capture with only the documented layout; freeze.
 3. The owner approves the candidate SHA with every workflow green; tag root `v0.2.0`; `release-check` and `release` on the tag pass; the assets are on the release.
 4. Release PR for the runner; the owner approves; tag `runner/v0.2.0`.
 5. Program: edge status and a `cross-repo` notice per consumer (owner approval).
@@ -67,9 +78,11 @@ Four planned sub-phases, each one reviewable PR with green CI. Each starts by ch
 
 | Risk | Handling |
 |---|---|
-| 2.3 or 2.4 needs another kind node image | 2.1 checks first; a per-minor node image is a versions-file value already |
+| 2.3 or 2.4 needs another kind node image | 2.1 checks first; the node image is a versions-file value already |
 | HTTPS facts in design §5.3 do not hold on kind | 2.3 checks first; the design changes through `decisions.md` |
-| A capture misattributes a route entry | `join.yaml` never guesses: several entries are "not unique" |
-| CI time grows past the target | Raise `shards` for that cell; no change to cases |
-| The Docker VM disk on the build machine is nearly full | Local kind runs one minor at a time and remove their clusters; CI is the proof |
+| A capture misattributes a route entry | `join.yaml` never guesses: several entries are "not unique"; evidence classes are never upgraded |
+| A new resource kind breaks older loaders | `requires` plus the `v0.1.0` loader test (design §3.4) |
+| CI time grows past the target | More shards for that cell; no change to cases |
+| Release artifacts expire before tagging | The `release` job fails; rerun `ci` on `main` for that commit; the tag never moves |
+| The Docker VM disk on the build machine is nearly full | Local kind runs one minor at a time and delete their clusters; CI is the proof |
 | A new kgateway patch lands during the phase (2.4.9, 2.5.3 with the #14914 fix) | The pins do not move in Phase 2 (design §2); a pin move is its own change after `v0.2.0` |
