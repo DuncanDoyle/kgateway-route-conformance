@@ -256,3 +256,49 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 6. **Input order.** `Case.Objects` and the schema's `resources` are in input order. Live consumers follow the runner's staging (Namespaces and markers, then other objects, then HTTPRoutes in `creationOrder` groups); offline consumers use the synthetic timestamps.
 **Alternatives:** Bind coverage to a content digest of each case (item 3): stronger, but a new coverage format before the first tag. Run kind CI with the standalone runner build (item 4): costs a second kind run per release and still needs the same identity rule to name what was tested.
 **Consequences:** Design §6.5, §9.3, §10, §11.3, §11.4 and §4.1, README, CONTRIBUTING and `doc.go` follow. Development on `main` after a runner release does not trip item 4, because the main-push check runs it only on a push that changes the runner's `go.mod` or `go.sum`.
+
+## D-037 — Phase 2 covers kgateway 2.3, 2.4 and 2.5 only (2026-12-17, phase 2)
+**Context:** The owner was asked whether Phase 2 should also cover 2.1 (latest v2.1.3, Gateway API v1.4.0) and 2.2 (latest v2.2.9, v1.4.1). Route order is the same from 2.1 to 2.3, but the listener code and CRDs differ.
+**Decision:** (user, 2026-12-17) 2.3–2.5 only. 2.1 and 2.2 are out of support.
+**Alternatives:** Add 2.2, or 2.1 and 2.2: two more cells per profile for minors nobody supports.
+**Consequences:** `versions.yaml` keeps its three pins. Design phase 2 §2.
+
+## D-038 — Every case on every pinned minor in its range (2026-12-17, phase 2; extends D-006)
+**Context:** Phase 1 proved cases on 2.5 only. The minors differ in sort keys, listener isolation and CRDs (design phase 2 §3.1).
+**Decision:** (our call) CI runs each case on every pinned minor in its range. A behaviour that does not exist on a minor narrows the range; a behaviour that differs uses an override whose reason cites the source file and tag. No case asserts the status condition of a replaced rule.
+**Alternatives:** Copied cases per minor: P1 §7 already rules them out.
+**Consequences:** Design phase 2 §3.2; guards in §3.3.
+
+## D-039 — Shards per runner cell (2026-12-17, phase 2)
+**Context:** About 50 s per case; 37 cases put one cell over 30 minutes.
+**Decision:** (our call) A cell runs in `n` shards; a case goes to shard `fnv32(name) mod n`. Coverage joins the shards of a cell and fails on a missing, repeated or mixed shard.
+**Alternatives:** A shared Gateway per batch: cases would share a proxy, so one case's routes could change another's winner.
+**Consequences:** Report header gains the shard; design phase 2 §4.
+
+## D-040 — HTTPS cases (2026-12-17, phase 2; supersedes D-008)
+**Context:** The roadmap adds HTTPS listeners with SNI. Cases must not carry key material.
+**Decision:** (our call) Additive `v1alpha1` fields: `scheme: https`, `sni`, a top-level `tls` list of Secrets the runner generates, and the outcome `tls-refused` with a required control. Older loaders skip these cases.
+**Alternatives:** Secrets in case files: key material in a public corpus, and the loader would have to allow the Secret kind.
+**Consequences:** Design phase 2 §5; `v0.2.0` is a minor bump.
+
+## D-041 — The `weighted` profile on every minor (2026-12-17, phase 2)
+**Context:** The setting and annotation are identical at the three tags. A consumer's route prediction waits on weighted coverage.
+**Decision:** (our call) A `weighted` cell per minor, with three weighted cases.
+**Consequences:** Design phase 2 §6.
+
+## D-042 — Captures from the gate snapshot, for every passing request (2026-12-17, phase 2; amends D-022)
+**Context:** Two carry-over items from Phase 1: captures must use the gate-validated snapshot of the serving Pod (`reviews/1.2-codex.md` #14), and the contract must say how passing requests without a marker are recorded (`reviews/1.3-codex.md` #4).
+**Decision:** (our call) The runner keeps the gate snapshot's raw dump and server info and captures from it. Every `pass` or `unprovable-declared` request gets a capture; `join.yaml` states per outcome what it joins. Secrets are dropped from dumps. Keys are names.
+**Consequences:** Design phase 2 §7.1–§7.3.
+
+## D-043 — Release assets from the tagged commit's CI run (2026-12-17, phase 2)
+**Context:** The bundle and reports must belong to the exact tagged commit, and the tag already requires a green `ci` run on it.
+**Decision:** (our call) A `release` workflow on `v*` tags downloads the captures and reports of the `ci` run of that commit's push to `main` and attaches them. Only it has `contents: write`.
+**Alternatives:** Run the runner again on the tag: a second kind run per minor, with results that could differ from the gated run.
+**Consequences:** Design phase 2 §7.4.
+
+## D-044 — Known kgateway bugs are recorded as released behaviour (proposed 2026-12-17, phase 2; open question for the owner)
+**Context:** kgateway#14914 misroutes when one rule has several delegation backendRefs. The fix is in no pinned tag; it is backported to the 2.4 and 2.5 branches, not to 2.3.
+**Decision:** (proposed) Following D-002, the case records what the pinned tags do, with a `note` linking the issue. A pin move changes the expectation for that minor with runner evidence.
+**Alternatives:** Leave the case out until fixed patches are pinned.
+**Consequences:** Design phase 2 §8, §11.
