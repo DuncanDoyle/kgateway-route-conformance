@@ -42,7 +42,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3, and that the listener's `no_filter_chain_match` counter rises by one for a refused handshake and not for a tunnel loss (design §5.2) | Noted in the brief; a different result changes the design first |
 | Schema: `https`, `sni`, `tls`, `tls-refused`, `certificate` (design §5.1) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
 | Loader checks of design §5.1 | One negative fixture per check |
-| Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains | Unit tests over recorded handshakes for every class in design §10 |
+| Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
 | `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener) and the negative kind cases of design §10 | Green on every minor, in CI |
 | Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
 | README, CONTRIBUTING: HTTPS cases | Updated |
@@ -51,7 +51,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Feasibility on kind, one passing case per minor (2.3 without route source metadata): which dump entries and cluster names support the joins; that the redacted dump stays usable; that `replaced`, `no-match` and a shared marker can be represented; that the archive reads with only its schema and layout | Recorded in the brief; gaps change the design first |
+| Feasibility on kind, one passing case per minor (2.3 without route source metadata): which dump entries and cluster names support the joins; that the redacted dump stays usable; that `replaced`, `no-match` and a shared marker can be represented; that the archive alone resolves a route's marker backend and port, using only its schema and layout | Recorded in the brief; gaps change the design first |
 | Accepted snapshot per execution (design §7.1) | Unit test: an invalidated first attempt with a different dump never reaches a capture |
 | `join.yaml` by evidence class (design §7.2) | A fixture per row |
 | Allow-list exporter, fail-closed extensions, `authored`/`live` objects (design §7.3); inventory per pin | Seeded-credential test passes (unknown extension included); a creation-order capture shows the live timestamps; inventory in the design |
@@ -63,7 +63,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| `release` workflow (design §8.1): read-only selection and validation job, write job that only publishes the assets and `release.yaml` | Run selection tests over recorded API responses (design §8.2 point 1), a partial rerun included |
+| `release` workflow (design §8.1): read-only selection and validation job, per-minor digest check, write job that only publishes the assets and `release.yaml` | Run selection tests over recorded API responses (design §8.2 point 1), a partial rerun included; a fixture with an override gives different digests per minor and passes |
 | Rehearsal job on `main` (design §8.2 point 2) | Green on `main` after merge; reports artifact expiry |
 | CONTRIBUTING: release steps include the rehearsal, the 14-day expiry check and the blocked-publication path | Updated |
 

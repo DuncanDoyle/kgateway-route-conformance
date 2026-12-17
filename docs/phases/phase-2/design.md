@@ -1,6 +1,6 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after two cross-model design review rounds (`reviews/design-codex.md`, `-r2`; all findings accepted). For the owner's approval.
+**Status:** Draft, revised after three cross-model design review rounds (`reviews/design-codex.md`, `-r2`, `-r3`; all findings accepted). For the owner's approval.
 **Date:** 2026-12-17
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
@@ -163,6 +163,7 @@ New loader checks:
 - The client does not check the certificate against the SNI or the host. It checks only that the chain leads to the case CA, then records which `tls` Secret's certificate was presented. A catch-all listener may present a certificate whose names do not match the SNI; that is a correct result, not a failure.
 - `tls-refused` needs proof from the proxy's side, as `no-listener` does (P1 §9.5). A close seen by the client is not enough: through a port-forward, a tunnel loss looks the same. Two facts must both hold: (1) the client wrote its ClientHello and got no ServerHello, and (2) the listener's `no_filter_chain_match` counter in the proxy's `/stats` rose by exactly one across the probe, read before and after on the serving Pod. The stat name and its per-listener scope are (inferred) until sub-phase 2.3 checks them on kind. Everything else is `setup-failed`: a failure before the ClientHello was written, a local verification failure (chain not from the case CA), a timeout, a cancellation, a tunnel error, or a close without the counter change. One probe at a time per proxy, so another connection cannot move the counter.
 - The convergence gate (P1 §9.4) also waits for the TLS filter chains: every HTTPS listener's chain is in the dump with its `server_names`.
+- Settling (P1 §9.3: three consecutive observations with the same evidence) also compares the presented certificate. The report keeps the expected and the observed certificate. A test: identical HTTP results with a changing certificate do not settle.
 
 ### 5.3 What kgateway does (all three tags)
 
@@ -219,11 +220,11 @@ A fixture per row, including a shared marker and a signature-only match.
 Captures are built by their own exporter, separate from failure diagnostics, which stay CI-only artifacts.
 
 - `config_dump.json` keeps only an allow-listed set of Envoy config types: listeners, route configurations and clusters (static and dynamic, active and warming). The exporter drops every other dump section, `SecretsConfigDump` included.
-- **Fail closed inside kept types.** Every `typed_config` is checked against an allow-list of extension types (such as the HTTP connection manager, the router, the TLS transport socket). An extension type not on the list keeps only its `@type` and gets `"redacted": true`. In allowed types, TLS private keys, any `inline_bytes` or `inline_string` under a TLS context, and header values matching a credential-name list (such as `authorization`) are dropped.
-- `objects.yaml` holds each case object in two parts. `authored` is the object as written in the corpus (already public). `live` is an allow-listed projection of the applied object: `metadata.creationTimestamp`, `generation`, `resourceVersion`, and `status` reduced to conditions (`type`, `status`, `reason`, `observedGeneration`) and route `parents`. The live timestamps are the ones the accepted execution checked (P1 §4.4), never the loader's synthetic ones. Generated Secrets are listed by name only.
+- **Fail closed, field by field.** The exporter walks the kept resources recursively against a field allow-list per message type. A field not on the list is dropped. Every embedded typed message (`google.protobuf.Any`, wherever it sits: `typed_config`, `typed_per_filter_config`, `typed_extension_protocol_options`, metadata and others) is checked against an allow-list of extension types (such as the HTTP connection manager, the router, the TLS transport socket). An extension type not on the list keeps only its `@type` and gets `"redacted": true`. In allowed types, the field allow-list leaves out TLS private keys and every `inline_bytes` or `inline_string` under a TLS context, and header values matching a credential-name list (such as `authorization`) are dropped.
+- `objects.yaml` holds the case objects as applied, so a capture alone resolves a route's backend Service and port. `authored` is each object as written in the corpus (already public). `generated` holds the objects the loader and runner derive from public case data: Namespaces and marker Services in full (spec, ports, selector), and the echo Pods by name and labels. Generated Secrets appear by name only. `live` is an allow-listed projection of the applied object: `metadata.creationTimestamp`, `generation`, `resourceVersion`, and `status` reduced to conditions (`type`, `status`, `reason`, `observedGeneration`) and route `parents`. The live timestamps are the ones the accepted execution checked (P1 §4.4), never the loader's synthetic ones.
 - Everything dropped or redacted is named in `manifest.yaml` under `dropped`, so a consumer sees the gap.
 - **P-012 inventory:** sub-phase 2.4 lists, per pinned patch, the kept config types, the allowed extension types and the kept object fields. A pin move re-checks the list.
-- A test seeds a dump and objects with credentials (a private key, an `authorization` header value, a Secret payload, a token inside an unknown extension) and checks the archive holds none. A creation-order capture shows the live timestamps.
+- A test seeds a dump and objects with credentials (a private key, an `authorization` header value, a Secret payload, a token inside an unknown extension, a token in an unlisted field of an allowed extension, a token under `typed_per_filter_config`) and checks the archive holds none. A creation-order capture shows the live timestamps.
 
 ### 7.4 Identity and scope (review #17)
 
@@ -231,7 +232,7 @@ Captures are built by their own exporter, separate from failure diagnostics, whi
 - Keys are scoped to a build: the commit and corpus digest in the manifest. A source build has no tag (`devel` plus commit, P1 §9.6); publication binds the tag to that commit (§8.1). Consumers scope keys to a release, since a case can change between releases.
 - Kubernetes references are `group/Kind/namespace/name`. A rule index is a position in that object's captured revision, not an id across releases.
 - Envoy names, UIDs and dump entry positions are valid only within the capture's own dump (program guideline P-011).
-- `manifest.yaml` has the key, the commit, corpus version and digest, runner version, Envoy version from `/server_info`, pins and profile settings, the producing CI run id and run attempt, and `captureSchema: v1alpha1`. The bundle schema is `schema/capture/v1alpha1`, not embedded in the root module (P1 §9.7).
+- `manifest.yaml` has the key, the commit, corpus version and the digest of its minor, runner version, Envoy version from `/server_info`, pins and profile settings, the producing CI run id and run attempt, and `captureSchema: v1alpha1`. The bundle schema is `schema/capture/v1alpha1`, not embedded in the root module (P1 §9.7).
 
 ### 7.5 Completeness (review #6)
 
@@ -250,7 +251,7 @@ A new workflow, `release`, runs on tags `v*`. In a read-only job it picks the so
 - every capture manifest and report names that commit, the corpus digest, the pins, that run id and **that run attempt**. An artifact left from an earlier attempt (a partial rerun) fails the check, so only a full rerun can replace a run's artifacts;
 - the archive validates against `schema/capture/v1alpha1` and §7.5.
 
-Downloaded files are data: the job never runs anything from them. A second job, which depends on the first, has `contents: write` and only creates the release with `captures-<tag>.tar.gz`, `reports-<tag>.tar.gz` and `release.yaml`. `release.yaml` binds the tag to the commit, the run and attempt, and the corpus digest, so a consumer can match the archive to the module version it pins. Every other workflow keeps `contents: read`.
+Downloaded files are data: the job never runs anything from them. A second job, which depends on the first, has `contents: write` and only creates the release with `captures-<tag>.tar.gz`, `reports-<tag>.tar.gz` and `release.yaml`. `release.yaml` binds the tag to the commit, the run and attempt, and a map from minor to corpus digest. The digest hashes the cases and one minor's effective expectations (P1 §11.3), so an override makes it differ per minor. The release job recomputes each minor's digest from the tagged checkout and checks that every report and capture of that minor carries it. A consumer can then match the archive to the module version it pins. A rehearsal fixture has an override, so its digests differ per minor. Every other workflow keeps `contents: read`.
 
 **Expired artifacts.** GitHub allows a rerun only within 30 days of the first run, and a manual dispatch would fail the `push` check. So the pre-release check confirms the artifacts are present and at least 14 days from expiry before the owner approves the tag. If they are gone after tagging, publication for that tag is blocked; a tag is never moved. The owner then decides between a release without assets and a new patch tag on a fresh `main` commit.
 
@@ -276,7 +277,7 @@ Runner tags (`runner/v*`) get no assets.
 | `https-sni` | Two HTTPS listeners on one port; SNI selects the chain | §5.3 rows 1 and 4; `certificate` proven |
 | `https-sni-unknown` | SNI matches no listener | Two variants: `tls-refused` with a control; and with a catch-all listener, a `match` whose certificate does not name the SNI |
 | `route-weight-standalone`, `route-weight-delegated-child` | §6 | weighted profile |
-| `replacement-invalid-matcher` | An invalid matcher drops the rule | (inferred) kgateway detects it only with `KGW_VALIDATION_MODE=STRICT`. Sub-phase 2.2 checks on kind first. If the default profile does not drop the rule, the case states what the default profile does, and a `strict` profile goes to the owner as a question |
+| `replacement-invalid-matcher` | An invalid matcher drops the rule | The adapted fixture adds a second, valid route on the probed port: it is the last write the gate waits for (P1 §9.4) and the `match` control that shows the listener is programmed, so a dropped rule (`no-match`) differs from an unprogrammed route. The exact fixture must pass the real gate on each pin. (inferred) kgateway detects the invalid matcher only with `KGW_VALIDATION_MODE=STRICT`; sub-phase 2.2 checks on kind first. If the drop needs a `strict` profile, adding that profile, or closing the phase without this case, is the owner's decision |
 | `replacement-invalid-policy` | A rule with an invalid policy is replaced (500) | Needs a policy kind (§9.1) |
 | `tie-namespace-name` | Equal timestamps; namespace/name decides | Three executions (§9.2) |
 
