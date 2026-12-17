@@ -16,7 +16,9 @@ Expectations are never edited to make a consumer pass.
 
 ## [Unreleased]
 
-To be released as `v0.1.0` and `runner/v0.1.0`. This release covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2.
+## [0.1.0] - 2026-12-17
+
+Released as root `v0.1.0`; `runner/v0.1.0` follows once `runner/go.mod` requires it. This release covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2.
 
 ### Added
 
