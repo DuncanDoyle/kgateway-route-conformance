@@ -10,15 +10,15 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Pin move (design §2.1, D-046): `versions.yaml` pins v2.4.9 and v2.5.3; the 14 Phase 1 cases pass on v2.5.3 before v2.5.2 is dropped | Green in CI on v2.5.3; any changed result stops the move and goes to the owner |
+| Pin move (design §2.1, D-046): `runner/versions/2.5.yaml` moves to v2.5.3 (patch and chart); `2.4.yaml` starts at v2.4.9. The 14 Phase 1 cases run on v2.5.3, and the 14 in range on v2.4.9, before v2.5.2 is dropped | Green in CI on both. A result that differs from `v0.1.0` without a design §3.1 reason stops the move and goes to the owner; one with a §3.1 reason is an override with runner evidence |
 | Check on kind: v2.3.11 and v2.4.9 install with the pinned node image; admin, gate and port-forward work as on 2.5 | Noted in the brief; a failure changes the design first |
-| `runner/versions/2.3.yaml`, `2.4.yaml` (design §3.3) | Values match design §3.1 and the tags' `go.mod` |
+| `runner/versions/2.3.yaml` (design §3.3) | Values match design §3.1 and the tags' `go.mod` |
 | Guards of design §3.3 | Each has a test that fails on a broken fixture |
 | Shards (design §4.1, §4.3): runner flags, `shards` in the matrix, `<i>of<n>` names, shard in the report header | Unit tests: assignment stable and total; flag validation. Workflow fixture: multi-shard cell, unsharded cell, empty shard, failed shard |
 | Coverage from corpus and matrix (design §4.2) | Unit tests reject wrong `shards`, a misplaced case, a missing shard, missing, unexpected and duplicate results |
 | Report artifacts with retention; `reports-<minor>` (design §4.4) | Present in a CI run |
 | `release-check` over every cell, with the new PR `consumer` mode (design §4.5) | The consumer check runs and passes on the PR; the `main` run passes after merge |
-| The 13 Phase 1 cases with `min: "2.3"` on 2.3; all 14 on 2.4 | Green in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
+| The 13 Phase 1 cases with `min: "2.3"` on 2.3 | Green in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
 | `coverage.yaml` lists 2.3.11, 2.4.9 and 2.5.3 | The coverage job reproduces it |
 | Run time | Slowest job per cell measured and under 30 minutes (design §4.1); shard counts set from the measurement |
 
@@ -40,10 +40,10 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Check on kind (v2.5.3 first, then 2.4.9, 2.3.11): the rows of design §5.3 per minor; for a refused handshake, the counter of the proof that applies (design §5.5) rises by one and the other does not; neither moves for a tunnel loss; a listener with an absent Secret is `Programmed=False` while the others serve | Noted in the brief; a different result changes the design first |
+| Check on kind (v2.5.3 first, then 2.4.9, 2.3.11): the rows of design §5.3 per minor; for each `refusal` the counter of design §5.5 rises by one (and, for `reject-chain`, the listener counter does not move); neither moves for a tunnel loss; Envoy's chain selection and virtual-host lookup match design §5.4; a listener with an absent Secret is `Programmed=False` while the others serve | Noted in the brief; a different result changes the design first |
 | Schema: `https`, `sni`, `tls` (with `absent`), `tls-refused`, `misdirected`, `certificate` (design §5.1, §5.4, §5.5) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
-| Loader checks of design §5.1 | One negative fixture per check, including `tls-refused` on `http`, `certificate` or a routing field on `tls-refused`, and an override that breaks a rule on one minor only |
-| Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
+| Loader checks of design §5.1 | One positive and one negative fixture per check, including `tls-refused` on `http`, `certificate` or a routing field on `tls-refused`, `tls-refused` without `refusal`, `misdirected` on `http` or with `chain`, `misdirected` without `listener` or `certificate`, and an override that makes `misdirected` or `refusal: reject-chain` apply on 2.3 only |
+| Runner (design §5.2, §5.4, §5.5): CA and Secret generation (`absent` skipped), TLS client, the refusal proof per `refusal`, the 421 proof (chain selection, certificate, virtual-host lookup), `setup-failed` cases, gate waits for the chains of §5.2 and §5.5, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
 | `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener), `https-misdirected`, `https-reject-chain` (with their 2.3 overrides) and the negative kind cases of design §10 | Green on every minor, in CI |
 | Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
 | README, CONTRIBUTING: HTTPS cases | Updated |

@@ -1,6 +1,6 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted), then for the pin move (D-046, review `-r6`). For the owner's approval.
+**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted), then for the pin move (D-046; review `-r6`, all findings accepted). For the owner's approval.
 **Date:** 2026-12-19
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
@@ -155,6 +155,9 @@ Shard reports are kept with `retention-days: 90`. The coverage job uploads one a
 | `sni` | request | Server name to send. Omitted: `host`. Empty string: no SNI extension. Allowed only with `scheme: https`. |
 | `tls` | case, top level | `[{secret: {namespace, name}, hosts: [..]}]`: Secrets the runner creates with a fresh certificate for these DNS names, signed by a per-case CA. Listeners reference them in `certificateRefs` as usual. |
 | `tls-refused` | `outcome` | The proxy refused the handshake (§5.2) |
+| `refusal` | expectation, required with `tls-refused` | `no-chain` or `reject-chain`: how kgateway refuses (§5.5) |
+| `misdirected` | `outcome` | Status 421 from kgateway's misdirected-request route (§5.4) |
+| `absent` | `tls` entry, optional | `true`: the runner does not create this Secret (§5.5) |
 | `certificate` | expectation, optional, `https` only | `{namespace, name}` of the `tls` Secret whose certificate the proxy presented. Proven. It identifies the serving listener only when exactly one listener on that Gateway and port references that Secret; the loader requires that for any request that states `certificate`. |
 
 Cases never hold key material: Secret is not a known resource kind (P1 §4.5), so the runner generates it.
@@ -162,8 +165,10 @@ Cases never hold key material: Secret is not a known resource kind (P1 §4.5), s
 New loader checks:
 
 - `sni` only with `https`. `tls-refused` only on an `https` request, and its control is `https` too.
-- `certificate` only on an `https` request whose outcome completes a handshake (`match`, `no-match`, `replaced`); never on `tls-refused`, which by definition saw no ServerHello.
-- `tls-refused` allows no routing fields, like `no-listener` today: no `route`, `rule`, `backend`, `backends`, `listener` or `chain`.
+- `certificate` only on an `https` request whose outcome completes a handshake (`match`, `no-match`, `replaced`, `misdirected`); never on `tls-refused`, which by definition saw no ServerHello.
+- `tls-refused` allows no routing fields, like `no-listener` today: no `route`, `rule`, `backend`, `backends`, `listener` or `chain`. It requires `refusal` (§5.5).
+- `misdirected` (§5.4) only on an `https` request. It requires `listener` and `certificate`, and allows no `route`, `rule`, `backend`, `backends` or `chain`.
+- `misdirected` and `refusal: reject-chain` only where the effective minor is 2.4 or later; on 2.3 they are load errors.
 - These rules apply to the effective expectation on every minor in range, overrides included (P1 §4.6). The schema states them where it can, as it does for the other outcomes.
 - Every `certificateRefs` entry of a listener names a Secret in `tls`, in the same namespace or with a ReferenceGrant in the case.
 - A `tls` Secret's namespace is one of the case's Namespaces, so setup and admission create it before the Secret. A fixture exercises a cross-namespace reference with its ReferenceGrant through admission and kind setup, and one without the grant is rejected.
@@ -175,8 +180,8 @@ New loader checks:
 - At case setup the runner creates a CA and each `tls` Secret (`kubernetes.io/tls`) before the Gateway.
 - It sends over the port-forward stream (P1 §9.5), wrapped in a TLS client: SNI as the request says (none for `""`), HTTP/1.1, no ALPN `h2`.
 - The client does not check the certificate against the SNI or the host. It checks only that the chain leads to the case CA, then records which `tls` Secret's certificate was presented. A catch-all listener may present a certificate whose names do not match the SNI; that is a correct result, not a failure.
-- `tls-refused` needs proof from the proxy's side, as `no-listener` does (P1 §9.5). A close seen by the client is not enough: through a port-forward, a tunnel loss looks the same. Two facts must both hold: (1) the client wrote its ClientHello and got no ServerHello, and (2) the listener's `no_filter_chain_match` counter in the proxy's `/stats` rose by exactly one across the probe, read before and after on the serving Pod. The stat name and its per-listener scope are (inferred) until sub-phase 2.3 checks them on kind. Everything else is `setup-failed`: a failure before the ClientHello was written, a local verification failure (chain not from the case CA), a timeout, a cancellation, a tunnel error, or a close without the counter change. One probe at a time per proxy, so another connection cannot move the counter.
-- The convergence gate (P1 §9.4) also waits for the TLS filter chains: every HTTPS listener's chain is in the dump with its `server_names`.
+- `tls-refused` needs proof from the proxy's side, as `no-listener` does (P1 §9.5). A close seen by the client is not enough: through a port-forward, a tunnel loss looks the same. Two facts must both hold: (1) the client wrote its ClientHello and got no ServerHello, and (2) the proxy-side proof that §5.5 defines for the expectation's `refusal`, read before and after on the serving Pod. §5.5 is the only definition of that proof. Everything else is `setup-failed`: a failure before the ClientHello was written, a local verification failure (chain not from the case CA), a timeout, a cancellation, a tunnel error, or a close where neither counter of §5.5 moved. One probe at a time per proxy, so another connection cannot move the counter.
+- The convergence gate (P1 §9.4) also waits for the TLS filter chains: every HTTPS listener's chain is in the dump with its `server_names`, except a listener whose Secret is `absent` (§5.5). It also waits for the chains the expectations need: for `refusal: reject-chain`, the exact-SNI reject chain.
 - Settling (P1 §9.3: three consecutive observations with the same evidence) also compares the presented certificate. The report keeps the expected and the observed certificate. A test: identical HTTP results with a changing certificate do not settle.
 
 ### 5.3 What kgateway does, per minor
@@ -201,21 +206,31 @@ These come from reading the source and are (inferred) until sub-phase 2.3 proves
 |---|---|---|
 | `misdirected` | `outcome` | Status 421 with an empty body, from kgateway's misdirected-request route. A new response class (P1 §5.2); no other class uses 421. |
 
-- Proof: the 421 and its empty body, plus the gate's dump showing a 421 `direct_response` virtual host for the request's Host in the chain that the SNI selects. A 421 without that virtual host is a failure, not a pass.
-- Allowed fields: `listener` (the listener whose chain answered) and `certificate`. No `route`, `rule`, `backend` or `backends`: no rule serves the request.
-- Only on 2.4 and later. On 2.3 the same request is served or gets 404, so cases that expect `misdirected` override it for 2.3 (§5.3).
-- An older loader skips the case (unknown enum value, P1 §4.6).
+Loader rules are in §5.1. The proof has three parts, all from the gate's dump and the response:
 
-### 5.5 Refusal proof for reject chains
+1. **Selected chain.** The runner computes which chain Envoy selects for the SNI, using Envoy's order: a chain whose `server_names` holds the SNI exactly, then the longest matching wildcard in `server_names`, then the chain without `server_names`. With no SNI, the chain without `server_names`. That chain must belong to the expectation's `listener`.
+2. **Certificate.** The presented certificate is the one of the expectation's `certificate`, and is that chain's. Cases that expect `misdirected` give each listener its own Secret, so the certificate tells the chains apart.
+3. **Virtual host.** In the selected chain, Envoy's virtual-host lookup for the Host (exact domain, then the longest wildcard, then `*`) picks a 421 `direct_response` virtual host, and the response is 421 with an empty body.
 
-`tls-refused` (§5.2) has two proxy-side proofs, one per way kgateway refuses:
+A 421 that fails any part is a failure, not a pass. A negative test: the correct 421 virtual host exists only on another chain of the port.
 
-1. **No chain matches the SNI:** the listener's `no_filter_chain_match` counter rises by exactly one.
-2. **A reject chain matches (2.4.9 and 2.5.3):** the chain's `tcp.<prefix>.downstream_cx_no_route` counter rises by exactly one, and `no_filter_chain_match` does not move. The prefix differs per minor: the filter chain name on 2.4.9, `rejected_<port>_<section>` on 2.5.3. The runner reads it from the reject chain in the gate's dump, never from a per-minor constant.
+On 2.3 the same request is served or gets 404, so cases that expect `misdirected` override it for 2.3 (§5.3). An older loader skips the case (unknown enum value, P1 §4.6).
 
-Which proof applies follows from the gate's dump (is there an exact-SNI reject chain for this SNI?). The other counter must not move. Both stat names are (inferred) until 2.3 checks them on kind.
+### 5.5 Refusal proof
 
-A reject-chain case needs a listener whose Secret is absent. `tls` entries may set `absent: true`: the runner does not create that Secret, and the loader allows `certificateRefs` to name it. The gate does not wait for that listener to be programmed. That kgateway reports it `Programmed=False` while the other listeners serve is (inferred), checked first in 2.3.
+A `tls-refused` expectation states how kgateway refuses, in a required field `refusal`. The runner never picks the proof from what it observes, so a regression cannot pass by refusing the other way.
+
+| `refusal` | Gate requires in the dump | Proof (before and after the probe, on the serving Pod) | Capture records |
+|---|---|---|---|
+| `no-chain` | No chain of the port matches the SNI (rule of §5.4, part 1) | The listener's `no_filter_chain_match` rises by exactly one | The port's chains with their `server_names`, and both counter values |
+| `reject-chain` (2.4 and later) | An exact-SNI reject chain (`tcp_proxy` to the blackhole cluster) for the SNI | That chain's `tcp.<prefix>.downstream_cx_no_route` rises by exactly one, and the listener's `no_filter_chain_match` does not move | The reject chain, and both counters' values |
+
+- The prefix differs per minor: the filter chain name on 2.4.9, `rejected_<port>_<section>` on 2.5.3. The runner reads it from the reject chain in the dump, never from a per-minor constant.
+- If the dump does not hold what the table's second column requires, the result is `fail`, not `setup-failed`: kgateway configured something other than the case states. A negative test: `refusal: reject-chain` where the dump has no reject chain and the listener counter rises.
+- For `no-chain` the runner reads no TCP counter: there is no chain to name it.
+- Both stat names are (inferred) until 2.3 checks them on kind.
+
+**Absent Secrets.** A reject chain needs a listener whose Secret is missing. A `tls` entry may set `absent: true`: the runner does not create that Secret, and the loader allows `certificateRefs` to name it. The gate does not wait for that listener's own chain or its `Programmed` condition. It still waits for every other listener's chain on all minors, and for the reject chain only where an expectation states `refusal: reject-chain`. That kgateway reports the listener `Programmed=False` while the others serve is (inferred), checked first in 2.3.
 
 ## 6. Weighted precedence (D-041)
 
@@ -250,10 +265,10 @@ Every request whose result is `pass` or `unprovable-declared` gets a capture. `j
 | `unprovable-declared` | The marker seen, every declared rule that shares it, the outcome only as proven |
 | `replaced` | No marker. The entries with kgateway's replacement direct response in the request's virtual host; the declared rule, if stated, as `declared` |
 | `no-match` | No marker. The virtual host the host selects, or `none` |
-| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent`; for `tls-refused`, which proof applied (§5.5), the reject chain if any, and both counters' values before and after |
-| `misdirected` | No marker. The chain that answered, with its `server_names`, and the 421 virtual host for the request's Host |
+| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent`; for `tls-refused`, the `refusal` and what §5.5 records for it |
+| `misdirected` | No marker. The selected chain (proven by §5.4: Envoy's selection rule and the certificate), with its `server_names`, and the 421 virtual host the Host picks |
 | Delegation chain | The chain as declared, or as proven by header (P1 §6.5) with the reflected `x-rc-via-*` headers seen. A fixture: one child reachable through two parents, the marker naming the child and the headers naming the parent |
-| HTTPS | Also the presented certificate's Secret (proven), and the candidate filter chains for the SNI (declared): the chains whose `server_names` hold it, else the chain without `server_names`, else `none`. More than one candidate: "not unique" |
+| HTTPS | Also the presented certificate's Secret (proven), and the chain Envoy selects for the SNI by the rule of §5.4 (declared; proven when the certificate is unique to that chain's listener). No chain: `none` |
 
 A fixture per row, including a shared marker and a signature-only match.
 
@@ -317,9 +332,9 @@ Runner tags (`runner/v*`) get no assets.
 | `delegation-multiple-delegates-per-rule` | One parent rule with delegation refs to namespaces `b` then `a` | The fixed behaviour: `/a/1` reaches the child of `a` (D-044). `min: "2.4"`: 2.3.11 has the bug kgateway#14914 and no fix, and the `note` says so. Not `gateway-api-core`. Unique markers, and a control proving the competing child of `b` is live. Sub-phase 2.2 runs the fixture through the real gate on 2.4.9 and 2.5.3, 5 times; if the gate cannot settle or the winner is not stable, D-025 (multiple delegation refs, an authored case in Phase 2) stays open and the owner decides |
 | `delegation-mixed-backendrefs` | A rule with a delegation ref and a Service ref | The Service ref is dropped and the children serve. Needs the loader change of §9.1 |
 | `https-sni` | Two HTTPS listeners on one port; SNI selects the chain | §5.3 rows 1 and 4; `certificate` proven |
-| `https-sni-unknown` | SNI matches no listener | Two variants: `tls-refused` with a control; and with a catch-all listener, a `match` whose certificate does not name the SNI |
-| `https-misdirected` | A `*.example.com` and a `b.example.com` HTTPS listener on one port; SNI `x.example.com`, Host `b.example.com`; and no SNI with a listener without a hostname | `misdirected` on 2.4 and 2.5; override for 2.3: the wildcard (or hostname-less) listener's route serves it, citing #15158. A control `match` on each listener |
-| `https-reject-chain` | A `*.example.com` listener and an `a.example.com` listener whose Secret is absent (`absent: true`) | `tls-refused` by a reject chain on 2.4 and 2.5 (§5.5, proof 2); override for 2.3: a `match` on the wildcard listener's route, `certificate` the wildcard's. A control `match` on the wildcard listener |
+| `https-sni-unknown` | SNI matches no listener | Two variants: `tls-refused` with `refusal: no-chain` and a control; and with a catch-all listener, a `match` whose certificate does not name the SNI |
+| `https-misdirected` | A `*.example.com` and a `b.example.com` HTTPS listener on one port; SNI `x.example.com`, Host `b.example.com`; and no SNI with a listener without a hostname | `misdirected` on 2.4 and 2.5, with `listener` and `certificate`; each listener has its own Secret; override for 2.3: the wildcard (or hostname-less) listener's route serves it, citing #15158. A control `match` on each listener |
+| `https-reject-chain` | A `*.example.com` listener and an `a.example.com` listener whose Secret is absent (`absent: true`) | `tls-refused` with `refusal: reject-chain` on 2.4 and 2.5 (§5.5); override for 2.3: a `match` on the wildcard listener's route, `certificate` the wildcard's. A control `match` on the wildcard listener |
 | `route-weight-standalone`, `route-weight-delegated-child` | §6 | weighted profile |
 | `replacement-invalid-matcher` | An invalid matcher drops the rule | The adapted fixture adds a second, valid route on the probed port: it is the last write the gate waits for (P1 §9.4) and the `match` control that shows the listener is programmed, so a dropped rule (`no-match`) differs from an unprogrammed route. The exact fixture must pass the real gate on each pin. (inferred) kgateway detects the invalid matcher only with `KGW_VALIDATION_MODE=STRICT`; sub-phase 2.2 checks on kind first. If the drop needs a `strict` profile, adding that profile, or closing the phase without this case, is the owner's decision |
 | `replacement-invalid-policy` | A rule with an invalid policy is replaced (500) | Needs a policy kind (§9.1) |
@@ -346,7 +361,7 @@ A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The run
 | Loader | Fixtures for the checks of §5.1 and §9.1; `requires` checks; guards of §3.3 as tests; the `v0.1.0` loader run over the new corpus (§3.4) |
 | Admission | Every case on each minor's CRDs |
 | Runner, no cluster | Shard assignment stable and total; coverage over shards (§4.2: wrong `shards`, misplaced case, missing shard, missing, unexpected and duplicate results); executions; TLS classification over recorded handshakes (alert, close, timeout, local verification failure, error before ClientHello, tunnel loss after ClientHello); snapshot selection after an invalidated attempt; redaction; `join.yaml` per evidence row; archive completeness (§7.5); release run selection (§8.2) |
-| Runner, kind | Every case on every cell; the 14 Phase 1 cases pass on v2.4.9 and v2.5.3 before `versions.yaml` drops v2.4.8 and v2.5.2 (sub-phase 2.1). Negative cases, kept in CI: a known-wrong SNI expectation fails; a `tls-refused` whose control fails is not a pass; a `tls-refused` proven by the wrong counter (reject chain versus no chain) is not a pass; a 421 without the misdirected virtual host in the dump is not a pass; an unknown SNI is `tls-refused`, never `no-listener`; empty versus omitted SNI; a control on another Gateway on the same port number is rejected by the loader |
+| Runner, kind | Every case on every cell; the 14 Phase 1 cases pass on v2.5.3 and the 14 in range on v2.4.9 before `versions.yaml` drops v2.5.2 (sub-phase 2.1); a result that differs from v0.1.0 without a §3.1 reason stops the move. Negative cases, kept in CI: a known-wrong SNI expectation fails; a `tls-refused` whose control fails is not a pass; `refusal: reject-chain` where the dump has no reject chain and the listener counter rises fails; a 421 whose virtual host exists only on another chain of the port fails; an unknown SNI is `tls-refused`, never `no-listener`; empty versus omitted SNI; a control on another Gateway on the same port number is rejected by the loader |
 | Release | `release-check` for every cell; the `release` rehearsal on `main` (§8.2) |
 
 ## 11. Program
