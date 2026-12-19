@@ -297,13 +297,19 @@ Append-only. Newest at the bottom. Supersede, don't edit.
 **Alternatives:** Run the runner again on the tag: a second kind run per minor, with results that could differ from the gated run.
 **Consequences:** Design phase 2 §8; sub-phase 2.5 is separate from the capture work.
 
-## D-044 — Known kgateway bugs are recorded as released behaviour (proposed 2026-12-17, phase 2; open question for the owner)
-**Context:** kgateway#14914 misroutes when one rule has several delegation backendRefs. The fix is in no pinned tag; it is backported to the 2.4 and 2.5 branches, not to 2.3.
-**Decision:** (proposed; the design reviewer agrees) Following D-002, the case records what the pinned tags do, with a `note` linking the issue and naming the affected patches, outside `gateway-api-core`, and only if the winner is stable on kind. A pin move changes the expectation for that minor with runner evidence.
-**Alternatives:** Leave the case out until fixed patches are pinned.
-**Consequences:** Design phase 2 §9, §12.
+## D-044 — A kgateway bug with a released fix is never an expected result (2026-12-19, phase 2)
+**Context:** kgateway#14914 misroutes when one rule has several delegation backendRefs. The fix shipped in v2.4.9 and v2.5.3 (2026-12-17); 2.3 has no backport. The draft proposed recording the bug as released behaviour on the old pins.
+**Decision:** (user, 2026-12-19) The corpus does not record a kgateway bug as an expected result once a fix has shipped in a patch. A minor that never gets the fix leaves the case's range, and the case's `note` says why. D-002 (the corpus states what released kgateway does) still covers real differences between minors that are not bugs, such as 2.5's hostname sort key. `delegation-multiple-delegates-per-rule` sets `min: "2.4"` and expects the fixed behaviour.
+**Alternatives:** Record the bug as the expected result on the old pins (the draft's proposal); leave the case out of Phase 2.
+**Consequences:** Design phase 2 §3.1, §9; needs D-046.
 
 ## D-045 — Repeated executions and `requires` (2026-12-17, phase 2; amends D-028)
 **Context:** P1 §4.4 runs `tie-namespace-name` three times, but coverage counts exactly one result per request (design review #2). The `v0.1.0` loader rejects an unknown resource kind as an error, which would fail a whole `LoadFS` of a newer corpus (#11).
 **Decision:** (our call) A case may set `executions: n`; coverage expects `n` results per request and counts the case only if all pass. A case that needs a kind or loader behaviour `v0.1.0` lacks sets `requires: [..]`, a field older loaders skip on. CI runs the tagged `v0.1.0` loader over the new corpus.
 **Consequences:** Design phase 2 §3.4, §9.2.
+
+## D-046 — Pins move to v2.4.9 and v2.5.3; `misdirected` outcome (2026-12-19, phase 2; amends the Phase 2 design's non-goals)
+**Context:** v2.4.9 and v2.5.3 (2026-12-17) carry the #14914 fix and #15158, which kgateway marks breaking: HTTPS and TLS listeners on one port are isolated by hostname, with 421 Misdirected Request for a more specific listener's hostname and reject chains that close the connection. Route ordering, delegation merge, the Gateway API version and the controller chart are unchanged from v2.4.8 and v2.5.2 (same git blobs).
+**Decision:** (user, 2026-12-19: the pin move; our call: the outcome and proofs) Phase 2 pins v2.3.11, v2.4.9 and v2.5.3. A new outcome `misdirected` (421, proven by the 421 virtual host in the gate's dump). `tls-refused` has two proxy-side proofs: `no_filter_chain_match` when no chain matches, and the reject chain's `tcp.<prefix>.downstream_cx_no_route` when one does. HTTPS cases override 2.3, which has neither behaviour.
+**Alternatives:** Keep the old pins and defer the #14914 case (leaves D-025 open and proves patches one release behind).
+**Consequences:** Design phase 2 §2, §2.1, §3.1, §5.3–§5.5, §7, §9, §10; plan 2.1 and 2.3. Consumers on v2.4.8 or v2.5.2 get no verified cases from `v0.2.0`; the `v0.2.0` notice says so.

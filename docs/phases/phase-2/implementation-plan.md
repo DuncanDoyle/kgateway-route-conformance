@@ -10,7 +10,8 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Check on kind: v2.3.11 and v2.4.8 install with the pinned node image; admin, gate and port-forward work as on 2.5 | Noted in the brief; a failure changes the design first |
+| Pin move (design §2.1, D-046): `versions.yaml` pins v2.4.9 and v2.5.3; the 14 Phase 1 cases pass on v2.5.3 before v2.5.2 is dropped | Green in CI on v2.5.3; any changed result stops the move and goes to the owner |
+| Check on kind: v2.3.11 and v2.4.9 install with the pinned node image; admin, gate and port-forward work as on 2.5 | Noted in the brief; a failure changes the design first |
 | `runner/versions/2.3.yaml`, `2.4.yaml` (design §3.3) | Values match design §3.1 and the tags' `go.mod` |
 | Guards of design §3.3 | Each has a test that fails on a broken fixture |
 | Shards (design §4.1, §4.3): runner flags, `shards` in the matrix, `<i>of<n>` names, shard in the report header | Unit tests: assignment stable and total; flag validation. Workflow fixture: multi-shard cell, unsharded cell, empty shard, failed shard |
@@ -18,14 +19,14 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | Report artifacts with retention; `reports-<minor>` (design §4.4) | Present in a CI run |
 | `release-check` over every cell, with the new PR `consumer` mode (design §4.5) | The consumer check runs and passes on the PR; the `main` run passes after merge |
 | The 13 Phase 1 cases with `min: "2.3"` on 2.3; all 14 on 2.4 | Green in CI, or each difference is an override with a source reason (design §3.2) and runner evidence |
-| `coverage.yaml` lists 2.3.11 and 2.4.8 | The coverage job reproduces it |
+| `coverage.yaml` lists 2.3.11, 2.4.9 and 2.5.3 | The coverage job reproduces it |
 | Run time | Slowest job per cell measured and under 30 minutes (design §4.1); shard counts set from the measurement |
 
 ## Sub-phase 2.2 — HTTP seed cases and the weighted profile
 
 | Item | Done when |
 |---|---|
-| Feasibility (design §9.1): mixed backendRefs in the loader model; the policy kind of `replacement-invalid-policy` at the three tags; `replacement-invalid-matcher` with the default profile; the #14914 fixture through the real gate on each pin, control included, 5 runs, with requests where buggy and fixed behaviour differ (design §9) | Each answered on kind or from source and recorded; open points go to the owner before authoring |
+| Feasibility (design §9.1): mixed backendRefs in the loader model; the policy kind of `replacement-invalid-policy` at the three tags; `replacement-invalid-matcher` with the default profile; the #14914 fixture through the real gate on v2.4.9 and v2.5.3, control included, 5 runs, giving the fixed winner (design §9) | Each answered on kind or from source and recorded; open points go to the owner before authoring |
 | Loader: mixed rules are delegating; policy kind allow-listed; `requires` (design §3.4) | Negative tests keep every existing check |
 | `executions` (design §9.2) | Unit tests: `n` results expected per request; one failed execution fails the case; capture source named |
 | `v0.1.0` loader test (design §3.4) | CI runs the tagged loader over the corpus: exact loaded and skipped sets, no error |
@@ -39,11 +40,11 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 
 | Item | Done when |
 |---|---|
-| Check on kind (v2.5.2 first, then 2.3, 2.4): the five rows of design §5.3, and that the listener's `no_filter_chain_match` counter rises by one for a refused handshake and not for a tunnel loss (design §5.2) | Noted in the brief; a different result changes the design first |
-| Schema: `https`, `sni`, `tls`, `tls-refused`, `certificate` (design §5.1) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
+| Check on kind (v2.5.3 first, then 2.4.9, 2.3.11): the rows of design §5.3 per minor; for a refused handshake, the counter of the proof that applies (design §5.5) rises by one and the other does not; neither moves for a tunnel loss; a listener with an absent Secret is `Programmed=False` while the others serve | Noted in the brief; a different result changes the design first |
+| Schema: `https`, `sni`, `tls` (with `absent`), `tls-refused`, `misdirected`, `certificate` (design §5.1, §5.4, §5.5) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
 | Loader checks of design §5.1 | One negative fixture per check, including `tls-refused` on `http`, `certificate` or a routing field on `tls-refused`, and an override that breaks a rule on one minor only |
 | Runner (design §5.2): CA and Secret generation, TLS client, refusal proof, `setup-failed` cases, gate waits for TLS chains, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
-| `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener) and the negative kind cases of design §10 | Green on every minor, in CI |
+| `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener), `https-misdirected`, `https-reject-chain` (with their 2.3 overrides) and the negative kind cases of design §10 | Green on every minor, in CI |
 | Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
 | README, CONTRIBUTING: HTTPS cases | Updated |
 
@@ -86,6 +87,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | A new resource kind breaks older loaders | `requires` plus the `v0.1.0` loader test (design §3.4) |
 | CI time grows past the target | More shards for that cell; no change to cases |
 | Release artifacts expire around tagging | The pre-release check needs 14 days left; after tagging, publication is blocked and the owner decides (design §8.1); the tag never moves |
-| `tls-refused` cannot be proven from the proxy's side | 2.3 checks the counter first; without it, `tls-refused` cases are not added and the owner decides |
+| `tls-refused` cannot be proven from the proxy's side, for either proof (design §5.5) | 2.3 checks both counters first; a refusal without its proof is not added as a case and the owner decides |
 | The Docker VM disk on the build machine is nearly full | Local kind runs one minor at a time and delete their clusters; CI is the proof |
-| A new kgateway patch lands during the phase (2.4.9, 2.5.3 with the #14914 fix) | The pins do not move in Phase 2 (design §2); a pin move is its own change after `v0.2.0` |
+| A Phase 1 case changes result on v2.4.9 or v2.5.3 | 2.1 runs the 14 cases on the new pins before dropping the old ones; a change is a new override with a source reason, or goes to the owner |
+| Another kgateway patch lands during the phase | The pins do not move again in Phase 2 (design §2); a later move is its own change after `v0.2.0` |

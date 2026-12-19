@@ -1,12 +1,12 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted). For the owner's approval.
-**Date:** 2026-12-17
+**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted), then for the pin move (D-046, review `-r6`). For the owner's approval.
+**Date:** 2026-12-19
 **Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
 **Roadmap:** `docs/roadmap.md`, Phase 2
 **Builds on:** `docs/phases/phase-1/design.md` (cited as "P1 §n"). This document states only what Phase 2 adds or changes.
-**Decisions:** D-037 … D-045 in `docs/decisions.md`
-**kgateway refs:** at v2.3.11 (`c2af2887`), v2.4.8 (`c7c897cb`) and v2.5.2 (`078f23da`), read on 2026-12-17. Paths are under `pkg/kgateway/` unless stated.
+**Decisions:** D-037 … D-046 in `docs/decisions.md`
+**kgateway refs:** at v2.3.11 (`c2af2887`), v2.4.9 and v2.5.3 (the new pins, D-046), read on 2026-12-19; v2.4.8 and v2.5.2 for comparison. Paths are under `pkg/kgateway/` unless stated.
 
 Markers as in Phase 1: "(user, date)", "(parent's call)", "(our call)", "(inferred)". Every "(inferred)" fact is checked on kind at the start of the sub-phase that needs it, before code that depends on it. "Review #n" cites `reviews/design-codex.md`.
 
@@ -21,12 +21,13 @@ Markers as in Phase 1: "(user, date)", "(parent's call)", "(our call)", "(inferr
 | D-041 | The `weighted` profile runs as its own cell on every minor | (our call) | §6 |
 | D-042 | Captures come from the accepted gate snapshot; every passing request gets one, joined by evidence class | (our call; P1 carry-over; review #7, #8, #9, #17) | §7 |
 | D-043 | Release assets come from the trusted `main` CI run of the tagged commit; a separate workflow publishes them | (our call; review #4, #5, #6) | §8 |
-| D-044 | Cases record released behaviour, known bugs included (kgateway#14914) | open question 1; reviewer agrees | §9 |
+| D-044 | A kgateway bug with a released fix is never an expected result; a minor without the fix leaves the case's range, with a note | (user, 2026-12-19) | §9 |
 | D-045 | Repeated executions for cases that need them; a case needing a kind or field an older loader lacks carries a `requires` entry | (our call; review #2, #11) | §3.4, §9 |
+| D-046 | Pins move to v2.3.11, v2.4.9 and v2.5.3; HTTPS on a shared port differs between 2.3 and 2.4+, with outcome `misdirected` (421) | (user, 2026-12-19; outcome our call) | §2, §3.1, §5 |
 
 ## 1. Intent
 
-Phase 1 proved 14 cases on kgateway v2.5.2. The tools that use the corpus must also support older minors that are still in support, since those are what downstream builds run on. Phase 2 proves every case on v2.3.11, v2.4.8 and v2.5.2. It adds the rest of the seed list (P1 §12), HTTPS listeners selected by SNI and the weighted-precedence profile. It also builds the capture bundle that config viewers need (P1 §9.7), and publishes per-minor reports and the bundle with each tag.
+Phase 1 proved 14 cases on kgateway v2.5.2. The tools that use the corpus must also support older minors that are still in support, since those are what downstream builds run on. Phase 2 proves every case on v2.3.11, v2.4.9 and v2.5.3. It adds the rest of the seed list (P1 §12), HTTPS listeners selected by SNI and the weighted-precedence profile. It also builds the capture bundle that config viewers need (P1 §9.7), and publishes per-minor reports and the bundle with each tag.
 
 The release at the end of Phase 2 is `v0.2.0`: new coverage, new cases and additive schema changes (P1 §11.4).
 
@@ -44,33 +45,43 @@ The release at the end of Phase 2 is `v0.2.0`: new coverage, new cases and addit
 **Non-goals**
 
 - kgateway 2.1 and 2.2: out of support (D-037). The latest patches are v2.1.3 (2026-04-13, Gateway API v1.4.0) and v2.2.9 (2026-07-13, v1.4.1).
-- New patches. The pins stay v2.3.11, v2.4.8 and v2.5.2. Moving a pin is a separate change with its own evidence (P1 §8, §11.2).
+- Patches after v2.4.9 and v2.5.3. Phase 2 moves the 2.4 and 2.5 pins once, in sub-phase 2.1 (D-046); a later move is a separate change with its own evidence (P1 §8, §11.2).
 - Strict validation (`KGW_VALIDATION_MODE=STRICT`): reserved until a case needs it (P1 §7; see §9 for `replacement-invalid-matcher`).
 - GRPCRoute, TLSRoute, TCPRoute; policy effects; a predictor (roadmap, deferred).
-- 421 Misdirected Request: kgateway exempts `GatewayHTTPSListenerDetectMisdirectedRequests` at all three tags (`pkg/deployer/gatewayclass.go`), so no case expects it.
+- Gateway API's `GatewayHTTPSListenerDetectMisdirectedRequests` feature: kgateway still exempts it at all three pins (`pkg/deployer/gatewayclass.go`), because it sends 421 only for a more specific listener's hostname and 404 outside its own hostname. Cases state what kgateway does (§5.3), not the Gateway API feature.
+
+### 2.1 The pin move (D-046)
+
+v2.4.9 and v2.5.3 were released on 2026-12-17. They contain the fix for kgateway#14914 (one rule with several delegation refs; backports #15093 and #15088) and #15158, which kgateway marks as breaking: HTTPS and TLS listeners on one port are isolated by hostname. 2.3 has no newer patch and no backport of either.
+
+- Unchanged between v2.4.8 and v2.4.9, and between v2.5.2 and v2.5.3: `sortable_route.go`, `hostname.go`, `delegation_helpers.go`, `utils/delegation/delegation.go`, `irtranslator/gateway.go` (same git blobs), the Gateway API version and the controller chart.
+- Changed: `query/route.go` (the #14914 fix), `irtranslator/route.go` (the 421 route only), `irtranslator/fc.go` and the listener translator (HTTPS hostname ownership and reject chains). Plain HTTP routing does not change: the 14 Phase 1 cases are expected to keep their results (inferred; proven in 2.1).
+- `versions.yaml` pins v2.4.9 and v2.5.3. Coverage for v2.4.8 and v2.5.2 is no longer listed, so a consumer on those patches gets no verified cases from `v0.2.0`. The CHANGELOG and the `v0.2.0` notice say so.
 
 ## 3. Minors and overrides
 
 ### 3.1 What differs between the minors
 
-Read from source at the three tags. Each row is what a case can observe.
+Read from source at the three pins. Each row is what a case can observe.
 
-| Area | 2.3.11 | 2.4.8 | 2.5.2 | Source |
+| Area | 2.3.11 | 2.4.9 | 2.5.3 | Source |
 |---|---|---|---|---|
 | Sort keys, in order | weight, path, method, header count, query count, root age, root ns/name, delegated source age, its ns/name, rule index | same | weight, **route hostname specificity**, then as 2.4 | `translator/routeutils/sortable_route.go` |
 | Regex paths | exact, then regex, then prefix; regexes not ordered by length | same | same | `lessPath`, unchanged |
 | Same-port HTTP listener isolation | none: routes group by hostname across listeners | a host is dropped from a less specific listener's routes | same as 2.4 | `translator/listener/gateway_listener_translator.go` (`filterHTTPListenerIsolationHostnames` from 2.4) |
 | Delegation merge | — | same as 2.3 | moved to `utils/delegation`; only nil-path edge cases differ | `translator/httproute/delegation_helpers.go`, `utils/delegation/delegation.go` |
-| Several delegation backendRefs in one rule | bug kgateway#14914 | bug | bug | `query/route.go` (`refChildren`); the fix is in no pinned tag |
+| Several delegation backendRefs in one rule | bug kgateway#14914: a later ref also collects the earlier refs' children | fixed (#15093) | fixed (#15088) | `query/route.go` (`refChildren`) |
 | A rule with a delegation ref and a Service ref | the rule delegates; the Service ref is dropped | same | same | `translator/irtranslator/route.go` |
 | Replacement body and 500 | same | same | same | `translator/irtranslator/route.go` |
 | Status of a replaced or dropped rule | `Accepted=False` | `kgateway.dev/Programmed=False` | same as 2.4 | `irtranslator/route.go` |
 | `KGW_ENABLE_ROUTE_SOURCE_METADATA` | absent | present | present | `api/settings/settings.go` |
 | `KGW_WEIGHTED_ROUTE_PRECEDENCE`, `kgateway.dev/route-weight` | present | same | same | `api/settings/settings.go` |
-| HTTPS filter chains and SNI | one chain per listener; `server_names` from the hostname | same | same | `irtranslator/fc.go`, `irtranslator/gateway.go` |
+| HTTPS filter chains and SNI | one chain per listener; `server_names` from the hostname | same, plus hostname ownership across the port (#15158): a route hostname owned by a more specific listener leaves the chain's virtual hosts, and gets 421 there | same as 2.4 | `irtranslator/fc.go`, listener translator |
+| 421 Misdirected Request | never | a `direct_response` 421, empty body, for each more specific listener's hostname, in the chain of a less specific listener | same as 2.4 | `irtranslator/route.go` |
+| Reject chains | none | a listener hostname whose own chain fails (e.g. missing Secret) gets an exact-SNI chain that closes the connection when a less specific chain would serve it | same as 2.4 | listener translator (`rejectFilterChains`) |
 | Gateway API standard CRDs | v1.5.1 | v1.6.1 (HTTPRoute identical to v1.5.1) | v1.7.0: adds `rules[].retry`; rule names must be unique in a route | tag `go.mod`; CRD schemas compared |
 
-The source reading predicts that the 13 Phase 1 cases with `min: "2.3"` hold on 2.3.11 and 2.4.8 without overrides. `same-port-wildcard-listener` keeps `min: "2.4"`, since 2.3 has no listener isolation. Sub-phase 2.1 proves or disproves this on kind.
+The source reading predicts that the 13 Phase 1 cases with `min: "2.3"` hold on 2.3.11 and 2.4.9 without overrides, and that all 14 keep their result on 2.5.3. `same-port-wildcard-listener` keeps `min: "2.4"`, since 2.3 has no listener isolation. Sub-phase 2.1 proves or disproves this on kind.
 
 ### 3.2 Rules (D-038)
 
@@ -168,17 +179,43 @@ New loader checks:
 - The convergence gate (P1 §9.4) also waits for the TLS filter chains: every HTTPS listener's chain is in the dump with its `server_names`.
 - Settling (P1 §9.3: three consecutive observations with the same evidence) also compares the presented certificate. The report keeps the expected and the observed certificate. A test: identical HTTP results with a changing certificate do not settle.
 
-### 5.3 What kgateway does (all three tags)
+### 5.3 What kgateway does, per minor
 
-| Request | Result |
-|---|---|
-| SNI equals an HTTPS listener's hostname | That listener's filter chain and its virtual hosts |
-| SNI matches no listener, and the port has a listener without a hostname | The listener without a hostname (no `server_names`) |
-| SNI matches no listener, and every listener on the port has a hostname | Handshake refused: no `default_filter_chain` |
-| SNI `a.example.com`, Host `b.example.com`, `b` is another HTTPS listener on the port | The `a` chain; its virtual hosts do not cover `b`, so 404 (`no-match`) |
-| No SNI | As "matches no listener" |
+From source at the three pins (2.4.9 and 2.5.3 behave the same).
 
-These come from reading the source and are (inferred) until sub-phase 2.3 proves them on kind.
+| Request | 2.3.11 | 2.4.9, 2.5.3 |
+|---|---|---|
+| SNI equals an HTTPS listener's hostname | That listener's chain and its virtual hosts | Same; a Host owned by a more specific listener on the port gets 421 (`misdirected`) |
+| SNI matches no listener; the port has a listener without a hostname | The listener without a hostname (no `server_names`) | Same; a Host that is another listener's hostname gets 421 |
+| SNI matches no listener; every listener on the port has a hostname | Handshake refused: no chain matches (`no_filter_chain_match`) | Same |
+| SNI `a.example.com`, Host `b.example.com`, both exact HTTPS listeners on the port | The `a` chain; 404 (`no-match`) | Same: `b` is outside `a`'s hostname |
+| SNI `x.example.com` on a `*.example.com` listener, Host `b.example.com`, where `b.example.com` is another HTTPS listener | The wildcard chain serves its routes for `b.example.com` | 421: `b.example.com` belongs to the more specific listener |
+| No SNI, Host = another listener's hostname, the port has a listener without a hostname | The listener without a hostname serves its routes | 421 |
+| A listener whose own chain cannot be built (its Secret is absent), its hostname covered by a wildcard listener | The wildcard chain serves it with the wildcard's certificate | Handshake refused by a reject chain (`tcp_proxy` to a blackhole) |
+
+These come from reading the source and are (inferred) until sub-phase 2.3 proves them on kind. They differ between 2.3 and 2.4+, so the HTTPS cases use overrides for 2.3 (§3.2), citing #15158.
+
+### 5.4 The `misdirected` outcome (D-046)
+
+| Field | Where | Meaning |
+|---|---|---|
+| `misdirected` | `outcome` | Status 421 with an empty body, from kgateway's misdirected-request route. A new response class (P1 §5.2); no other class uses 421. |
+
+- Proof: the 421 and its empty body, plus the gate's dump showing a 421 `direct_response` virtual host for the request's Host in the chain that the SNI selects. A 421 without that virtual host is a failure, not a pass.
+- Allowed fields: `listener` (the listener whose chain answered) and `certificate`. No `route`, `rule`, `backend` or `backends`: no rule serves the request.
+- Only on 2.4 and later. On 2.3 the same request is served or gets 404, so cases that expect `misdirected` override it for 2.3 (§5.3).
+- An older loader skips the case (unknown enum value, P1 §4.6).
+
+### 5.5 Refusal proof for reject chains
+
+`tls-refused` (§5.2) has two proxy-side proofs, one per way kgateway refuses:
+
+1. **No chain matches the SNI:** the listener's `no_filter_chain_match` counter rises by exactly one.
+2. **A reject chain matches (2.4.9 and 2.5.3):** the chain's `tcp.<prefix>.downstream_cx_no_route` counter rises by exactly one, and `no_filter_chain_match` does not move. The prefix differs per minor: the filter chain name on 2.4.9, `rejected_<port>_<section>` on 2.5.3. The runner reads it from the reject chain in the gate's dump, never from a per-minor constant.
+
+Which proof applies follows from the gate's dump (is there an exact-SNI reject chain for this SNI?). The other counter must not move. Both stat names are (inferred) until 2.3 checks them on kind.
+
+A reject-chain case needs a listener whose Secret is absent. `tls` entries may set `absent: true`: the runner does not create that Secret, and the loader allows `certificateRefs` to name it. The gate does not wait for that listener to be programmed. That kgateway reports it `Programmed=False` while the other listeners serve is (inferred), checked first in 2.3.
 
 ## 6. Weighted precedence (D-041)
 
@@ -213,7 +250,8 @@ Every request whose result is `pass` or `unprovable-declared` gets a capture. `j
 | `unprovable-declared` | The marker seen, every declared rule that shares it, the outcome only as proven |
 | `replaced` | No marker. The entries with kgateway's replacement direct response in the request's virtual host; the declared rule, if stated, as `declared` |
 | `no-match` | No marker. The virtual host the host selects, or `none` |
-| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent`; for `tls-refused`, the counter values before and after |
+| `no-listener`, `tls-refused` | No marker. The port's listener and filter chains with their `server_names`, or `absent`; for `tls-refused`, which proof applied (§5.5), the reject chain if any, and both counters' values before and after |
+| `misdirected` | No marker. The chain that answered, with its `server_names`, and the 421 virtual host for the request's Host |
 | Delegation chain | The chain as declared, or as proven by header (P1 §6.5) with the reflected `x-rc-via-*` headers seen. A fixture: one child reachable through two parents, the marker naming the child and the headers naming the parent |
 | HTTPS | Also the presented certificate's Secret (proven), and the candidate filter chains for the SNI (declared): the chains whose `server_names` hold it, else the chain without `server_names`, else `none`. More than one candidate: "not unique" |
 
@@ -276,10 +314,12 @@ Runner tags (`runner/v*`) get no assets.
 | Case | Shows | Notes |
 |---|---|---|
 | `hostname-specificity` | 2.5 orders by route hostname before path | Base expectation for 2.5; override for 2.3 and 2.4 citing `sortable_route.go` |
-| `delegation-multiple-delegates-per-rule` | One parent rule with delegation refs to namespaces `b` then `a` | Records what the pinned tags do (D-044, open question 1). Not `gateway-api-core`. `note` links kgateway#14914 and names the affected patches. Unique markers, and a control proving the competing child is live. The requests are chosen so the buggy and the fixed behaviour give different winners (source reading: `/a/1` reaches the child of `b`, where a fixed build gives the child of `a`). Sub-phase 2.2 runs the exact fixture through the real gate on each pin, control included, 5 times. If the gate cannot settle (for example, a buggy release writes no status for one parent ref), or the winner is not stable, the case cannot be represented: D-025 (multiple delegation refs, an authored case in Phase 2) then stays open, and the owner decides between a gate change and deferring D-025 past the phase |
+| `delegation-multiple-delegates-per-rule` | One parent rule with delegation refs to namespaces `b` then `a` | The fixed behaviour: `/a/1` reaches the child of `a` (D-044). `min: "2.4"`: 2.3.11 has the bug kgateway#14914 and no fix, and the `note` says so. Not `gateway-api-core`. Unique markers, and a control proving the competing child of `b` is live. Sub-phase 2.2 runs the fixture through the real gate on 2.4.9 and 2.5.3, 5 times; if the gate cannot settle or the winner is not stable, D-025 (multiple delegation refs, an authored case in Phase 2) stays open and the owner decides |
 | `delegation-mixed-backendrefs` | A rule with a delegation ref and a Service ref | The Service ref is dropped and the children serve. Needs the loader change of §9.1 |
 | `https-sni` | Two HTTPS listeners on one port; SNI selects the chain | §5.3 rows 1 and 4; `certificate` proven |
 | `https-sni-unknown` | SNI matches no listener | Two variants: `tls-refused` with a control; and with a catch-all listener, a `match` whose certificate does not name the SNI |
+| `https-misdirected` | A `*.example.com` and a `b.example.com` HTTPS listener on one port; SNI `x.example.com`, Host `b.example.com`; and no SNI with a listener without a hostname | `misdirected` on 2.4 and 2.5; override for 2.3: the wildcard (or hostname-less) listener's route serves it, citing #15158. A control `match` on each listener |
+| `https-reject-chain` | A `*.example.com` listener and an `a.example.com` listener whose Secret is absent (`absent: true`) | `tls-refused` by a reject chain on 2.4 and 2.5 (§5.5, proof 2); override for 2.3: a `match` on the wildcard listener's route, `certificate` the wildcard's. A control `match` on the wildcard listener |
 | `route-weight-standalone`, `route-weight-delegated-child` | §6 | weighted profile |
 | `replacement-invalid-matcher` | An invalid matcher drops the rule | The adapted fixture adds a second, valid route on the probed port: it is the last write the gate waits for (P1 §9.4) and the `match` control that shows the listener is programmed, so a dropped rule (`no-match`) differs from an unprogrammed route. The exact fixture must pass the real gate on each pin. (inferred) kgateway detects the invalid matcher only with `KGW_VALIDATION_MODE=STRICT`; sub-phase 2.2 checks on kind first. If the drop needs a `strict` profile, adding that profile, or closing the phase without this case, is the owner's decision |
 | `replacement-invalid-policy` | A rule with an invalid policy is replaced (500) | Needs a policy kind (§9.1) |
@@ -297,7 +337,7 @@ Sub-phase 2.2 starts with a feasibility step for these, each with negative tests
 
 A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The runner sets up, gates and runs the case `n` times, each from a clean namespace set, with setup retries inside each execution (P1 §4.4). The report keeps every execution's results. Coverage expects `n` results per request and counts the case only if all pass (§4.2). Each execution gets its own capture (§7.4).
 
-**Adapting kgateway files** follows P1 §12. The sources were checked at v2.3.11, v2.4.8 and v2.5.2 (`test/e2e/features/route_delegation/testdata/`, `test/e2e/features/routereplacement/testdata/`, `translator/gateway/testutils/inputs/delegation/`). Each case records its source tag.
+**Adapting kgateway files** follows P1 §12. The sources were checked at v2.3.11, v2.4.8 and v2.5.2, and are rechecked at v2.4.9 and v2.5.3 before authoring (`test/e2e/features/route_delegation/testdata/`, `test/e2e/features/routereplacement/testdata/`, `translator/gateway/testutils/inputs/delegation/`). Each case records its source tag.
 
 ## 10. Testing of this repo
 
@@ -306,7 +346,7 @@ A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The run
 | Loader | Fixtures for the checks of §5.1 and §9.1; `requires` checks; guards of §3.3 as tests; the `v0.1.0` loader run over the new corpus (§3.4) |
 | Admission | Every case on each minor's CRDs |
 | Runner, no cluster | Shard assignment stable and total; coverage over shards (§4.2: wrong `shards`, misplaced case, missing shard, missing, unexpected and duplicate results); executions; TLS classification over recorded handshakes (alert, close, timeout, local verification failure, error before ClientHello, tunnel loss after ClientHello); snapshot selection after an invalidated attempt; redaction; `join.yaml` per evidence row; archive completeness (§7.5); release run selection (§8.2) |
-| Runner, kind | Every case on every cell. Negative cases, kept in CI: a known-wrong SNI expectation fails; a `tls-refused` whose control fails is not a pass; an unknown SNI is `tls-refused`, never `no-listener`; empty versus omitted SNI; a control on another Gateway on the same port number is rejected by the loader |
+| Runner, kind | Every case on every cell; the 14 Phase 1 cases pass on v2.4.9 and v2.5.3 before `versions.yaml` drops v2.4.8 and v2.5.2 (sub-phase 2.1). Negative cases, kept in CI: a known-wrong SNI expectation fails; a `tls-refused` whose control fails is not a pass; a `tls-refused` proven by the wrong counter (reject chain versus no chain) is not a pass; a 421 without the misdirected virtual host in the dump is not a pass; an unknown SNI is `tls-refused`, never `no-listener`; empty versus omitted SNI; a control on another Gateway on the same port number is rejected by the loader |
 | Release | `release-check` for every cell; the `release` rehearsal on `main` (§8.2) |
 
 ## 11. Program
@@ -314,11 +354,11 @@ A case may set `executions: n` (top level; `tie-namespace-name` uses 3). The run
 - Consumers: the proposed edge "kgateway-route-conformance" (Snellius route prediction, xdsview route provenance). `v0.2.0` gives them 2.3 and 2.4 coverage, the `weighted` profile and the capture bundle. Snellius's Phase 9 design waits on the weighted profile and runs cases per pinned patch. xdsview needs the bundle.
 - P-011: capture identity as §7.4.
 - P-012: each minor's CRDs are pinned and admission runs per minor (§3.2); the CRD differences are in §3.1; the kinds and config types kept in captures are inventoried per pin (§7.3); a pin move re-checks both.
-- Phase close: a `cross-repo` notice per consumer, naming the edge and `v0.2.0`, after the tag and its checks.
+- Phase close: a `cross-repo` notice per consumer, naming the edge and `v0.2.0`, after the tag and its checks. It says that `v0.2.0` covers v2.4.9 and v2.5.3, not v2.4.8 and v2.5.2 (D-046), so a consumer moves its own pins with the corpus.
 
 ## 12. Open questions for the owner
 
-1. **Known bugs as expectations (D-044).** kgateway#14914 misroutes when one rule has several delegation backendRefs. The fix is on the 2.4 and 2.5 release branches but in no pinned tag, and has no 2.3 backport. Following D-002 (the corpus states what released kgateway does), the case records the misrouting, with a `note`, and only if the winner is stable on kind (§9). When a later patch is pinned, the expectation changes for that minor with runner evidence. A consumer that predicts the case must reproduce the bug. The alternative: leave the case out until the fixed patches are pinned. Recommendation, which the reviewer shares: record it.
+None. D-044 and D-046 were answered on 2026-12-19: a bug with a released fix is not an expected result, and the 2.4 and 2.5 pins move to the patches that carry the fix.
 
 ## 13. Left to the builder
 
