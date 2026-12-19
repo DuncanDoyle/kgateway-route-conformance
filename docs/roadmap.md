@@ -17,10 +17,10 @@ A neutral, versioned set of request-level cases that states how kgateway compose
 The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 14 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
 
 ### Phase 2 — All supported minors and the full seed corpus
-**Status:** Design and plan drafted (Codex review, five rounds); awaiting owner approval. Scope 2.3–2.5 (D-037).
+**Status:** In progress. Design and plan approved (2026-12-19); pins v2.3.11, v2.4.9, v2.5.3 (D-037, D-046). Next: sub-phase 2.1.
 **Docs:** `docs/phases/phase-2/`
 
-CI runs every case on v2.3.11, v2.4.8 and v2.5.2, with per-minor overrides where the minors differ. The rest of the seed list (Phase 1 design §12) is added, including the weighted-precedence profile, HTTPS listeners with SNI and multiple delegation backendRefs on one rule. The runner builds the capture bundle (Phase 1 design §9.7) and each tag publishes it as a release asset, so config viewers get runtime input. Reports per minor are published as CI artifacts.
+CI runs every case on v2.3.11, v2.4.9 and v2.5.3 (D-046), with per-minor overrides where the minors differ. The rest of the seed list (Phase 1 design §12) is added, including the weighted-precedence profile, HTTPS listeners with SNI and multiple delegation backendRefs on one rule. The runner builds the capture bundle (Phase 1 design §9.7) and each tag publishes it as a release asset, so config viewers get runtime input. Reports per minor are published as CI artifacts.
 
 ### Phase 3 — Consumer integration and upstream offer
 **Status:** Not started
