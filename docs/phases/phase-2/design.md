@@ -79,9 +79,10 @@ Read from source at the three pins. Each row is what a case can observe.
 | HTTPS filter chains and SNI | one chain per listener; `server_names` from the hostname | same, plus hostname ownership across the port (#15158): a route hostname owned by a more specific listener leaves the chain's virtual hosts, and gets 421 there | same as 2.4 | `irtranslator/fc.go`, listener translator |
 | 421 Misdirected Request | never | a `direct_response` 421, empty body, for each more specific listener's hostname, in the chain of a less specific listener | same as 2.4 | `irtranslator/route.go` |
 | Reject chains | none | a listener hostname whose own chain fails (e.g. missing Secret) gets an exact-SNI chain that closes the connection when a less specific chain would serve it | same as 2.4 | listener translator (`rejectFilterChains`) |
+| Route status write | skipped, never retried, if the manager cache does not have the route yet (kgateway#14519 fixes it) | same as 2.3 | fixed | `proxy_syncer/status_syncer.go` (D-047) |
 | Gateway API standard CRDs | v1.5.1 | v1.6.1 (HTTPRoute identical to v1.5.1) | v1.7.0: adds `rules[].retry`; rule names must be unique in a route | tag `go.mod`; CRD schemas compared |
 
-The source reading predicts that the 13 Phase 1 cases with `min: "2.3"` hold on 2.3.11 and 2.4.9 without overrides, and that all 14 keep their result on 2.5.3. `same-port-wildcard-listener` keeps `min: "2.4"`, since 2.3 has no listener isolation. Sub-phase 2.1 proves or disproves this on kind.
+The source reading predicts that the 13 Phase 1 cases with `min: "2.3"` hold on 2.3.11 and 2.4.9 without overrides, and that all 14 keep their result on 2.5.3. `same-port-wildcard-listener` keeps `min: "2.4"`, since 2.3 has no listener isolation. Sub-phase 2.1 proves or disproves this on kind. It did: every request passed on all three minors (D-047 covers a status race on 2.3 and 2.4 that fails the gate, not a result).
 
 ### 3.2 Rules (D-038)
 

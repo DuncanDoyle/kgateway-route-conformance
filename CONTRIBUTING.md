@@ -54,8 +54,8 @@ bin/runner admission -minor 2.5 -workdir "$PWD/bin/work"
 mkdir -p bin/reports
 bin/runner run -minor 2.5 -profile default -out bin/reports/report-2.5-default.yaml -workdir "$PWD/bin/work"
 
-# Rebuild coverage.yaml from a directory of reports of this commit.
-bin/runner coverage -reports bin/reports -expect 2.5/default -out coverage.yaml
+# Rebuild coverage.yaml from the reports of this commit, one per cell in .github/runner-matrix.json.
+bin/runner coverage -reports bin/reports -expect 2.3/default -expect 2.4/default -expect 2.5/default -out coverage.yaml
 ```
 
 ## Releases

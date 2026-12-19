@@ -33,7 +33,7 @@ const (
 )
 
 // ReplacedBody is the body of kgateway's replacement response, the same at
-// v2.3.11, v2.4.8 and v2.5.2.
+// v2.3.11, v2.4.9 and v2.5.3 (Phase 2 design §3.1).
 const ReplacedBody = "invalid route configuration detected and replaced with a direct response."
 
 // Outcome returns the outcome a class proves; false for unclassified and ambiguous.

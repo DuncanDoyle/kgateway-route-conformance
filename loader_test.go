@@ -16,7 +16,7 @@ const designExample = `
 schemaVersion: v1alpha1
 name: delegation-matcher-inheritance
 description: A child rule inherits the parent's path prefix and header match when inheritance is on.
-source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.2}
+source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.3}
 kgateway: {min: "2.3"}
 features: [delegation, matcher-inheritance]
 resources: [gateway.yaml, routes.yaml]
@@ -624,7 +624,7 @@ func TestDefaultSelection(t *testing.T) {
 }
 
 func TestPinnedPatch(t *testing.T) {
-	for minor, want := range map[string]string{"2.3": "v2.3.11", "2.4": "v2.4.8", "2.5": "v2.5.2"} {
+	for minor, want := range map[string]string{"2.3": "v2.3.11", "2.4": "v2.4.9", "2.5": "v2.5.3"} {
 		if got, ok := PinnedPatch(minor); !ok || got != want {
 			t.Errorf("PinnedPatch(%s) = %q, %v", minor, got, ok)
 		}
@@ -639,7 +639,7 @@ func TestPinnedPatch(t *testing.T) {
 func TestReturnedDataIsCopied(t *testing.T) {
 	c := mustLoad(t, "valid.txtar")
 	c.Coverage("creation-order")[0].Patch = "v9.9.9"
-	if c.Coverage("creation-order")[0].Patch != "v2.5.2" {
+	if c.Coverage("creation-order")[0].Patch != "v2.5.3" {
 		t.Error("Coverage returned shared data")
 	}
 	req := request(t, mustCase(t, c, "delegation-matcher-inheritance"), "inherited-header")
@@ -653,8 +653,8 @@ func TestReturnedDataIsCopied(t *testing.T) {
 
 func TestCoverageFile(t *testing.T) {
 	for _, tt := range []struct{ name, data, want string }{
-		{"unknown case", "cases:\n  nope:\n    - {patch: v2.5.2, profile: default}\n", "cases.nope: no such case"},
-		{"trailing document", "cases: {}\n---\ncases:\n  base:\n    - {patch: v2.5.2, profile: default}\n", "more than one YAML document"},
+		{"unknown case", "cases:\n  nope:\n    - {patch: v2.5.3, profile: default}\n", "cases.nope: no such case"},
+		{"trailing document", "cases: {}\n---\ncases:\n  base:\n    - {patch: v2.5.3, profile: default}\n", "more than one YAML document"},
 		{"unknown field", "cases: {}\nextra: 1\n", "field extra not found"},
 		{"minor alias in a patch", "cases:\n  base:\n    - {patch: v2.05.2, profile: default}\n", "want a patch like v2.5.2"},
 	} {

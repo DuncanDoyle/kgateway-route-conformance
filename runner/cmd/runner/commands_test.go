@@ -113,7 +113,7 @@ func TestCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &report.Report{Header: report.Header{Kgateway: "v2.5.2", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
+	r := &report.Report{Header: report.Header{Kgateway: "v2.5.3", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
 	r.Add(report.Entry{Case: "path-longest-prefix", Request: "longer-wins", Minor: "2.5", Result: report.Pass})
 	r.Add(report.Entry{Case: "path-longest-prefix", Request: "short-only", Minor: "2.5", Result: report.Pass})
 	r.Add(report.Entry{Case: "path-exact-before-prefix", Request: "exact-wins", Minor: "2.5", Result: report.SetupFailed})
@@ -138,7 +138,7 @@ func TestCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(got), "cases:\n  path-longest-prefix:\n    - {patch: v2.5.2, profile: default}\n") {
+	if !strings.HasSuffix(string(got), "cases:\n  path-longest-prefix:\n    - {patch: v2.5.3, profile: default}\n") {
 		t.Errorf("got\n%s", got)
 	}
 }

@@ -30,7 +30,22 @@ Status: design and plan approved by the owner (2026-12-19); reviewed by Codex in
 - [ ] phase-2-complete.md written, roadmap updated, tracked items closed
 
 ## Sub-phase
-none
+Sub-phase: 2.1 — Every case on every minor
+Kind: planned
+Base: fb00c0ef007255ff539cfb97df33521bf89bb869
+Author: anthropic (claude-opus-5-5)
+Brief: docs/phases/phase-2/phase-2.1-brief.md
+
+### Allowed work
+Features within the approved design (§2.1, §3, §4): pins and minors (PR 2.1a), shards and coverage (PR 2.1b).
+
+### Not allowed
+Design changes without a decisions.md entry and owner approval; new cases, HTTPS, captures, the release workflow.
+
+### Queue
+- [x] Checks on kind: v2.3.11 and v2.4.9 install; admin, gate, port-forward — all three minors install; every request passed (13/14/14 cases); status race on 2.3 and 2.4 (D-047)
+- [ ] 2.1a: pin move, runner files 2.3 and 2.4, guards, matrix cells, Phase 1 cases on all three minors ← CURRENT
+- [ ] 2.1b: shards, coverage over shards, report artifacts, release-check per cell and consumer mode, run time
 
 ## Program
 Waiting on: none
