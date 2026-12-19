@@ -43,8 +43,8 @@ Features within the approved design (§2.1, §3, §4): pins and minors (PR 2.1a)
 Design changes without a decisions.md entry and owner approval; new cases, HTTPS, captures, the release workflow.
 
 ### Queue
-- [ ] Checks on kind: v2.3.11 and v2.4.9 install; admin, gate, port-forward ← CURRENT
-- [ ] 2.1a: pin move, runner files 2.3 and 2.4, guards, matrix cells, Phase 1 cases on all three minors
+- [x] Checks on kind: v2.3.11 and v2.4.9 install; admin, gate, port-forward — all three minors install; every request passed (13/14/14 cases); status race on 2.3 and 2.4 (D-047)
+- [ ] 2.1a: pin move, runner files 2.3 and 2.4, guards, matrix cells, Phase 1 cases on all three minors ← CURRENT
 - [ ] 2.1b: shards, coverage over shards, report artifacts, release-check per cell and consumer mode, run time
 
 ## Program

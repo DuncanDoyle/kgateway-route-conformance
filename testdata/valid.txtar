@@ -5,16 +5,16 @@ that works per minor, and one case CI proved only on a patch that is not pinned.
 -- coverage.yaml --
 cases:
   delegation-matcher-inheritance:
-    - {patch: v2.5.2, profile: default}
+    - {patch: v2.5.3, profile: default}
   creation-order:
-    - {patch: v2.5.2, profile: default}
+    - {patch: v2.5.3, profile: default}
   per-minor:
-    - {patch: v2.4.8, profile: default}
-    - {patch: v2.5.2, profile: default}
+    - {patch: v2.4.9, profile: default}
+    - {patch: v2.5.3, profile: default}
   evidence:
-    - {patch: v2.5.2, profile: default}
+    - {patch: v2.5.3, profile: default}
   weighted:
-    - {patch: v2.5.2, profile: weighted}
+    - {patch: v2.5.3, profile: weighted}
   unverified:
     - {patch: v2.5.1, profile: default}
 -- cases/weighted/case.yaml --
@@ -96,7 +96,7 @@ spec:
 schemaVersion: v1alpha1
 name: delegation-matcher-inheritance
 description: A child rule inherits the parent's path prefix and header match when inheritance is on.
-source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.2}
+source: {repo: kgateway-dev/kgateway, path: test/e2e/features/route_delegation/testdata/matcher_inheritance.yaml, ref: v2.5.3}
 kgateway: {min: "2.3"}
 features: [delegation, matcher-inheritance]
 resources: [gateway.yaml, routes.yaml]

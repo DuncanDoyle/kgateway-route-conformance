@@ -75,11 +75,11 @@ func TestChartOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := chartOverrides(pins.Charts, "", "oci://example.test/charts/kgateway@v2.5.2-build.1")
+	c, err := chartOverrides(pins.Charts, "", "oci://example.test/charts/kgateway@v2.5.3-build.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Kgateway.Ref != "oci://example.test/charts/kgateway" || c.Kgateway.Version != "v2.5.2-build.1" || c.CRDs != pins.Charts.CRDs {
+	if c.Kgateway.Ref != "oci://example.test/charts/kgateway" || c.Kgateway.Version != "v2.5.3-build.1" || c.CRDs != pins.Charts.CRDs {
 		t.Errorf("charts %+v", c)
 	}
 	if c, _ := chartOverrides(pins.Charts, "", ""); c != nil {

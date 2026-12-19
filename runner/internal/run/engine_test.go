@@ -215,7 +215,7 @@ func TestRunPasses(t *testing.T) {
 	if inst.cfg.Settings["KGW_ENABLE_ROUTE_SOURCE_METADATA"] != "true" || !env.torndown || !inst.cluster.closed {
 		t.Errorf("settings %v, torn down %v, closed %v", inst.cfg.Settings, env.torndown, inst.cluster.closed)
 	}
-	if r.Header.Envoy == "" || r.Header.Kgateway != "v2.5.2" || len(r.Header.Charts) != 2 {
+	if r.Header.Envoy == "" || r.Header.Kgateway != "v2.5.3" || len(r.Header.Charts) != 2 {
 		t.Errorf("header %+v", r.Header)
 	}
 }
@@ -424,10 +424,10 @@ func TestRunChartOverridesInHeader(t *testing.T) {
 	env := &fakeEnv{}
 	e, _ := engine(t, env)
 	ch := e.Pins.Charts
-	ch.Kgateway.Version = "v2.5.2-build.1"
+	ch.Kgateway.Version = "v2.5.3-build.1"
 	e.Charts = &ch
 	r, _ := e.Run(context.Background())
-	if !r.Header.ChartOverrides || r.Header.Kgateway != "v2.5.2-build.1" {
+	if !r.Header.ChartOverrides || r.Header.Kgateway != "v2.5.3-build.1" {
 		t.Errorf("header %+v", r.Header)
 	}
 }

@@ -1,10 +1,10 @@
 # Pinned versions for kgateway 2.5. The patch must equal versions.yaml in the
 # root module.
 minor: "2.5"
-kgateway: v2.5.2
+kgateway: v2.5.3
 charts:
-  crds: {ref: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds, version: v2.5.2}
-  kgateway: {ref: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway, version: v2.5.2}
+  crds: {ref: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds, version: v2.5.3}
+  kgateway: {ref: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway, version: v2.5.3}
 gatewayAPI:
   version: v1.7.0
   manifest: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml

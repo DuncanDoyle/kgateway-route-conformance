@@ -1,3 +1,5 @@
 [
+  {"minor": "2.3", "profile": "default"},
+  {"minor": "2.4", "profile": "default"},
   {"minor": "2.5", "profile": "default"}
 ]
