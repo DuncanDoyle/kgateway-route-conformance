@@ -1,6 +1,6 @@
 # kgateway-route-conformance — Roadmap
 
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-19
 Program: [kgateway-tooling](https://github.com/DuncanDoyle/kgateway-tooling/blob/main/program.md) (this repo is the provider of a proposed edge, not yet registered)
 Advisor: none
 
@@ -11,13 +11,13 @@ A neutral, versioned set of request-level cases that states how kgateway compose
 ## Phases
 
 ### Phase 1 — Schema, loader, runner and first cases on one minor
-**Status:** In progress. Design and plan approved (2026-11-29). Steps 1.1–1.4 merged (#3–#6), and the `creationOrder` rename (#7, D-034). Next: the phase review, then the release gate and the `v0.1.0` / `runner/v0.1.0` tags (D-035).
+**Status:** Complete (2026-12-19). Released as root `v0.1.0` (2026-12-17) and `runner/v0.1.0` (2026-12-19). Record: `docs/phases/phase-1/phase-1-complete.md`.
 **Docs:** `docs/phases/phase-1/`
 
 The `v1alpha1` case schema, the Go loader with the corpus embedded, the reference runner, and 14 seed cases. CI proves every seed case on kgateway v2.5.2 on kind, and publishes verified coverage per patch. The first tag, `v0.1.0`, lets a consumer load the cases verified for 2.5 and run them against its own predictor. The capture contract for config viewers is defined but not built.
 
 ### Phase 2 — All supported minors and the full seed corpus
-**Status:** Not started
+**Status:** Design and plan drafted (Codex review, five rounds); awaiting owner approval. Scope 2.3–2.5 (D-037).
 **Docs:** `docs/phases/phase-2/`
 
 CI runs every case on v2.3.11, v2.4.8 and v2.5.2, with per-minor overrides where the minors differ. The rest of the seed list (Phase 1 design §12) is added, including the weighted-precedence profile, HTTPS listeners with SNI and multiple delegation backendRefs on one rule. The runner builds the capture bundle (Phase 1 design §9.7) and each tag publishes it as a release asset, so config viewers get runtime input. Reports per minor are published as CI artifacts.
