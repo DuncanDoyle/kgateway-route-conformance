@@ -2,19 +2,19 @@
 
 ## Phase
 Phase: 2 — All supported minors and the full seed corpus
-Base: set when the owner approves the design and plan (the `main` commit the Phase 2 work starts from)
+Base: 836dd05c62de6d0dda429339b5fe7dc9b4852885
 Author: anthropic (claude-opus-5-5) for the design and plan
 Advisory: none
 Docs: docs/phases/phase-2/
-Status: design and plan on branch `duncandoyle/phase2Design`, reviewed by Codex in eight rounds (all findings accepted); pins v2.3.11, v2.4.9, v2.5.3 (D-046); awaiting the owner's approval.
+Status: design and plan approved by the owner (2026-12-19); reviewed by Codex in eight rounds (all findings accepted). Pins v2.3.11, v2.4.9, v2.5.3 (D-046). Next: sub-phase 2.1.
 
 ### Queue
 - [x] Q1 Owner decides the minors: 2.3–2.5 only (D-037, 2026-12-17)
 - [x] Q2 Design + plan → `docs/phases/phase-2/design.md`, `implementation-plan.md`
 - [x] Q3 Cross-model review of design + plan → `docs/phases/phase-2/reviews/design-codex.md`, `-r2` … `-r8`, triaged (all accepted)
 - [x] Q4a Owner decides D-044 (no bug with a released fix as an expected result) and D-046 (pins move to v2.4.9 and v2.5.3), 2026-12-19
-- [ ] Q4 Owner approves design + plan ← CURRENT
-- [ ] Q5 Sub-phase 2.1 — every case on every minor
+- [x] Q4 Owner approves design + plan (2026-12-19)
+- [ ] Q5 Sub-phase 2.1 — every case on every minor ← CURRENT
 - [ ] Q6 Sub-phase 2.2 — HTTP seed cases and the weighted profile
 - [ ] Q7 Sub-phase 2.3 — HTTPS with SNI
 - [ ] Q8 Sub-phase 2.4 — capture bundle
@@ -47,7 +47,7 @@ Consumers: proposed edge E17 "kgateway-route-conformance" (Snellius route predic
 - Allow-listed settings keys give profile names that match `report.ProfilePattern` (phase-1 `reviews/1.4-codex-r4.md`) — design §3.3.
 
 ## Open questions for the owner
-1. Approve the Phase 2 design and plan.
+None open.
 
 ## Notes
 - 2026-11-29: kgateway patches checked with `gh release list`: latest are v2.3.11, v2.4.8 and v2.5.2.

@@ -1,6 +1,6 @@
 # Phase 2 — Implementation plan
 
-**Status:** Draft, revised after the cross-model design review (`reviews/design-codex.md`). For the owner's approval.
+**Status:** Approved by the owner (2026-12-19).
 **Design:** `docs/phases/phase-2/design.md`
 **Base:** set at Phase 2 start, after Phase 1 closes
 

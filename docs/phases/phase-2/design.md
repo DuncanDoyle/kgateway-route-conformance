@@ -1,8 +1,8 @@
 # Phase 2 — All supported minors and the full seed corpus: Design
 
-**Status:** Draft, revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted), then for the pin move (D-046; reviews `-r6` to `-r8`, all findings accepted). For the owner's approval.
+**Status:** Approved by the owner (2026-12-19). Revised after five cross-model design review rounds (`reviews/design-codex.md`, `-r2` to `-r5`; all findings accepted), then for the pin move (D-046; reviews `-r6` to `-r8`, all findings accepted).
 **Date:** 2026-12-19
-**Base:** set at Phase 2 start, after Phase 1 closes (`phase-status.md`)
+**Base:** `836dd05c62de6d0dda429339b5fe7dc9b4852885` (`main` after the Phase 1 close-out, #11)
 **Roadmap:** `docs/roadmap.md`, Phase 2
 **Builds on:** `docs/phases/phase-1/design.md` (cited as "P1 §n"). This document states only what Phase 2 adds or changes.
 **Decisions:** D-037 … D-046 in `docs/decisions.md`
