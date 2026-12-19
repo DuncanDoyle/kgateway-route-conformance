@@ -6,12 +6,12 @@ Base: set when the owner approves the design and plan (the `main` commit the Pha
 Author: anthropic (claude-opus-5-5) for the design and plan
 Advisory: none
 Docs: docs/phases/phase-2/
-Status: design and plan on branch `duncandoyle/phase2Design`, reviewed by Codex in six rounds (all findings accepted); pins v2.3.11, v2.4.9, v2.5.3 (D-046); awaiting the owner's approval.
+Status: design and plan on branch `duncandoyle/phase2Design`, reviewed by Codex in seven rounds (all findings accepted); pins v2.3.11, v2.4.9, v2.5.3 (D-046); awaiting the owner's approval.
 
 ### Queue
 - [x] Q1 Owner decides the minors: 2.3–2.5 only (D-037, 2026-12-17)
 - [x] Q2 Design + plan → `docs/phases/phase-2/design.md`, `implementation-plan.md`
-- [x] Q3 Cross-model review of design + plan → `docs/phases/phase-2/reviews/design-codex.md`, `-r2` … `-r6`, triaged (all accepted)
+- [x] Q3 Cross-model review of design + plan → `docs/phases/phase-2/reviews/design-codex.md`, `-r2` … `-r7`, triaged (all accepted)
 - [x] Q4a Owner decides D-044 (no bug with a released fix as an expected result) and D-046 (pins move to v2.4.9 and v2.5.3), 2026-12-19
 - [ ] Q4 Owner approves design + plan ← CURRENT
 - [ ] Q5 Sub-phase 2.1 — every case on every minor

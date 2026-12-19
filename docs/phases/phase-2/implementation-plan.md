@@ -31,7 +31,7 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 | `executions` (design §9.2) | Unit tests: `n` results expected per request; one failed execution fails the case; capture source named |
 | `v0.1.0` loader test (design §3.4) | CI runs the tagged loader over the corpus: exact loaded and skipped sets, no error |
 | HTTP cases of design §9 (P1 §12 list without `https-sni`, plus `delegation-mixed-backendrefs`) | Each validates, passes admission on every minor in range and is green in CI; overrides cite design §3.1 |
-| `delegation-multiple-delegates-per-rule` | Per the owner's answer to open question 1 and the stability check |
+| `delegation-multiple-delegates-per-rule` | `min: "2.4"`, the fixed winner and a `note` on 2.3 (D-044); stable over 5 runs on v2.4.9 and v2.5.3. If the feasibility check fails, the owner decides (design §9) |
 | `weighted` cells for 2.3, 2.4, 2.5; `delegation-route-weight`, `route-weight-standalone`, `route-weight-delegated-child` | Green on the three weighted cells |
 | Run time with the full HTTP corpus and weighted cells | Slowest job per cell measured again and under 30 minutes; shard counts updated |
 | CHANGELOG | Every new case listed |
@@ -42,9 +42,9 @@ Five planned sub-phases, each one reviewable PR with green CI and the owner's re
 |---|---|
 | Check on kind (v2.5.3 first, then 2.4.9, 2.3.11): the rows of design §5.3 per minor; for each `refusal` the counter of design §5.5 rises by one (and, for `reject-chain`, the listener counter does not move); neither moves for a tunnel loss; Envoy's chain selection and virtual-host lookup match design §5.4; a listener with an absent Secret is `Programmed=False` while the others serve | Noted in the brief; a different result changes the design first |
 | Schema: `https`, `sni`, `tls` (with `absent`), `tls-refused`, `misdirected`, `certificate` (design §5.1, §5.4, §5.5) | Schema tests; the `v0.1.0` loader test still passes (skips each) |
-| Loader checks of design §5.1 | One positive and one negative fixture per check, including `tls-refused` on `http`, `certificate` or a routing field on `tls-refused`, `tls-refused` without `refusal`, `misdirected` on `http` or with `chain`, `misdirected` without `listener` or `certificate`, and an override that makes `misdirected` or `refusal: reject-chain` apply on 2.3 only |
+| Loader checks of design §5.1 | One positive and one negative fixture per check, including `tls-refused` on `http`, `certificate` or a routing field on `tls-refused`, `tls-refused` without `refusal`, `refusal` on another outcome (and through an override), `misdirected` on `http` or with `chain`, `misdirected` without `listener` or `certificate`, the classification order of design §5.5 over recorded snapshots and counters, and an override that makes `misdirected` or `refusal: reject-chain` apply on 2.3 only |
 | Runner (design §5.2, §5.4, §5.5): CA and Secret generation (`absent` skipped), TLS client, the refusal proof per `refusal`, the 421 proof (chain selection, certificate, virtual-host lookup), `setup-failed` cases, gate waits for the chains of §5.2 and §5.5, settling compares the certificate | Unit tests over recorded handshakes for every class in design §10; a changing certificate does not settle |
-| `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener), `https-misdirected`, `https-reject-chain` (with their 2.3 overrides) and the negative kind cases of design §10 | Green on every minor, in CI |
+| `https-sni`, `https-sni-unknown` (both variants, distinct certificates per listener), `https-misdirected`, `https-reject-chain` (with their 2.3 overrides) and the negative kind cases of design §10 | Green in CI on every minor in range: on 2.3 the 2.3 overrides; the 421 and reject-chain negatives on 2.4 and 2.5 only. A 2.3 expectation of `misdirected` or `refusal: reject-chain` is a loader fixture |
 | Cross-namespace `tls` Secret with a ReferenceGrant, and one without (design §5.1) | Through admission and kind setup; the one without is rejected |
 | README, CONTRIBUTING: HTTPS cases | Updated |
 
