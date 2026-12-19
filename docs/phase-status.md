@@ -6,13 +6,14 @@ Base: set when the owner approves the design and plan (the `main` commit the Pha
 Author: anthropic (claude-opus-5-5) for the design and plan
 Advisory: none
 Docs: docs/phases/phase-2/
-Status: design and plan drafted on branch `duncandoyle/phase2Design`, reviewed by Codex in five rounds (all findings accepted); awaiting the owner's approval and the answer to D-044.
+Status: design and plan on branch `duncandoyle/phase2Design`, reviewed by Codex in six rounds (all findings accepted); pins v2.3.11, v2.4.9, v2.5.3 (D-046); awaiting the owner's approval.
 
 ### Queue
 - [x] Q1 Owner decides the minors: 2.3–2.5 only (D-037, 2026-12-17)
 - [x] Q2 Design + plan → `docs/phases/phase-2/design.md`, `implementation-plan.md`
-- [x] Q3 Cross-model review of design + plan → `docs/phases/phase-2/reviews/design-codex.md`, `-r2` … `-r5`, triaged (all accepted)
-- [ ] Q4 Owner answers D-044 (record the kgateway#14914 behaviour) and approves design + plan ← CURRENT
+- [x] Q3 Cross-model review of design + plan → `docs/phases/phase-2/reviews/design-codex.md`, `-r2` … `-r6`, triaged (all accepted)
+- [x] Q4a Owner decides D-044 (no bug with a released fix as an expected result) and D-046 (pins move to v2.4.9 and v2.5.3), 2026-12-19
+- [ ] Q4 Owner approves design + plan ← CURRENT
 - [ ] Q5 Sub-phase 2.1 — every case on every minor
 - [ ] Q6 Sub-phase 2.2 — HTTP seed cases and the weighted profile
 - [ ] Q7 Sub-phase 2.3 — HTTPS with SNI
@@ -39,14 +40,14 @@ Consumers: proposed edge E17 "kgateway-route-conformance" (Snellius route predic
 - Minors 2.3 and 2.4 in CI — design §3, sub-phase 2.1.
 - HTTPS listeners with SNI, weighted-precedence profile — design §5, §6.
 - Capture bundle for config viewers (Phase 1 design §9.7) — design §7, §8.
-- Multiple delegation backendRefs on one rule (D-025) — design §9, D-044.
+- Multiple delegation backendRefs on one rule (D-025) — design §9, D-044, D-046.
 - Capture bundle must use the gate-validated snapshot of the serving Pod (phase-1 `reviews/1.2-codex.md` #14) — design §7.1.
 - Capture contract for passing requests without a marker (phase-1 `reviews/1.3-codex.md` #4) — design §7.2.
 - CI: every pinned (minor, profile) has a matrix cell (phase-1 `reviews/1.4-codex-r2.md` #4 residual) — design §3.3.
 - Allow-listed settings keys give profile names that match `report.ProfilePattern` (phase-1 `reviews/1.4-codex-r4.md`) — design §3.3.
 
 ## Open questions for the owner
-1. D-044: record kgateway#14914's behaviour on the pinned patches as the expected result (recommended; the reviewer agrees).
+1. Approve the Phase 2 design and plan.
 
 ## Notes
 - 2026-11-29: kgateway patches checked with `gh release list`: latest are v2.3.11, v2.4.8 and v2.5.2.
