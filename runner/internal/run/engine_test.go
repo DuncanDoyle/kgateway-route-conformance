@@ -355,6 +355,29 @@ func TestRunSkipsOutOfRange(t *testing.T) {
 	}
 }
 
+// The sample case is in shard 1 of 2 (FNV-1a of "sample" mod 2), so shard 0
+// is empty: it installs nothing and reports nothing, with its shard in the header.
+func TestRunShards(t *testing.T) {
+	for _, tt := range []struct {
+		shard, total int
+		installed    bool
+	}{{0, 0, false}, {1, 6, true}} {
+		env := &fakeEnv{}
+		e, inst := engine(t, env)
+		e.Shard, e.Shards = tt.shard, 2
+		r, err := e.Run(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Totals.Total != tt.total || (inst.cfg.Pins.Minor != "") != tt.installed {
+			t.Errorf("shard %d: totals %+v, installed %v", tt.shard, r.Totals, inst.cfg.Pins.Minor != "")
+		}
+		if r.Header.Shard != tt.shard || r.Header.Shards != 2 {
+			t.Errorf("shard %d: header shard %d of %d", tt.shard, r.Header.Shard, r.Header.Shards)
+		}
+	}
+}
+
 func TestRunWithoutInstaller(t *testing.T) {
 	env := &fakeEnv{}
 	e, _ := engine(t, env)

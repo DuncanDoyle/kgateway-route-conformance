@@ -113,10 +113,23 @@ func TestCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &report.Report{Header: report.Header{Kgateway: "v2.5.3", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
-	r.Add(report.Entry{Case: "path-longest-prefix", Request: "longer-wins", Minor: "2.5", Result: report.Pass})
-	r.Add(report.Entry{Case: "path-longest-prefix", Request: "short-only", Minor: "2.5", Result: report.Pass})
-	r.Add(report.Entry{Case: "path-exact-before-prefix", Request: "exact-wins", Minor: "2.5", Result: report.SetupFailed})
+	// Every expected request of the cell has a result; one case has a setup failure.
+	r := &report.Report{Header: report.Header{Kgateway: "v2.5.3", Profile: "default", Minor: "2.5", CorpusDigest: digest, Shards: 1}}
+	for _, c := range corpus.Cases() {
+		if c.Profile != "default" || !c.AppliesTo("2.5") {
+			continue
+		}
+		for _, q := range c.Requests {
+			if _, ok := q.Expectation("2.5"); !ok {
+				continue
+			}
+			res := report.Pass
+			if c.Name == "path-exact-before-prefix" {
+				res = report.SetupFailed
+			}
+			r.Add(report.Entry{Case: c.Name, Request: q.Name, Minor: "2.5", Result: res})
+		}
+	}
 	// download-artifact puts each artifact in its own directory.
 	writeTestReport(t, filepath.Join(dir, "report-2.5-default", "report.yaml"), r)
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("not a report"), 0o644); err != nil {
@@ -138,8 +151,13 @@ func TestCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(got), "cases:\n  path-longest-prefix:\n    - {patch: v2.5.3, profile: default}\n") {
+	if !strings.Contains(string(got), "\n  path-longest-prefix:\n    - {patch: v2.5.3, profile: default}\n") ||
+		strings.Contains(string(got), "path-exact-before-prefix") {
 		t.Errorf("got\n%s", got)
+	}
+	// The same report does not pass as shard 0 of a two-shard cell.
+	if code := realMain(context.Background(), []string{"coverage", "-reports", dir, "-expect", "2.5/default/2", "-out", outFile}, &out, &errOut); code != 1 {
+		t.Errorf("wrong shards: exit %d", code)
 	}
 }
 

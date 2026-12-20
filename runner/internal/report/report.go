@@ -60,6 +60,10 @@ type Header struct {
 	Envoy    string            `yaml:"envoy,omitempty"`
 	Profile  string            `yaml:"profile"`
 	Settings map[string]string `yaml:"settings,omitempty"`
+	// Shard and Shards say which part of the (minor, profile) cell the run
+	// covers: the cases that matrix.ShardOf puts in shard Shard of Shards.
+	Shard  int `yaml:"shard"`
+	Shards int `yaml:"shards"`
 }
 
 // Entry is the result of one request, or of a whole case that was skipped or

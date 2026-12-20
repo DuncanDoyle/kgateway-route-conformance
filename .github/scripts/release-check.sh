@@ -3,6 +3,7 @@
 # builds only against a published root version, never this checkout's root.
 #
 #   release-check.sh main [<before>]    # every push to main: the pre-tag gate on that exact commit
+#   release-check.sh consumer           # any PR: the clean-consumer check on this checkout's root
 #   release-check.sh pr <base> <head>   # any PR; checks only when it changes runner/go.mod or go.sum
 #   release-check.sh root-tag <tag>     # tag v0.y.z of the root module
 #   release-check.sh runner-tag <tag>   # tag runner/v0.y.z of the runner module
@@ -85,9 +86,11 @@ retry() {
 }
 
 # new_consumer writes a clean consumer module outside the repo. It loads the
-# root's cases and checks that Select("2.5", default) returns exactly the cases
-# that coverage.yaml lists for the 2.5 pin in versions.yaml, both read as plain
-# files from the root module directory given as its argument, with nothing skipped.
+# root's cases and checks, for every pinned minor in versions.yaml and every
+# profile the cases or coverage.yaml use, that Select(minor, profile) returns
+# exactly the cases coverage.yaml lists for that pin and profile. Both files are
+# read as plain files from the root module directory given as its argument.
+# Nothing may be skipped, and each minor's default cell must list a case.
 new_consumer() {
   mod="$work/consumer"
   rm -rf "$mod"
@@ -97,6 +100,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,8 +116,9 @@ func main() {
 	}
 }
 
-// check compares Select("2.5", default) with coverage.yaml and versions.yaml
-// read as plain files from the root module in dir.
+// check compares Select(minor, profile) with coverage.yaml for every pinned
+// minor and every profile, with versions.yaml and coverage.yaml read as plain
+// files from the root module in dir.
 func check(dir string) error {
 	c, err := rc.Load()
 	if err != nil {
@@ -137,24 +142,50 @@ func check(dir string) error {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}
-	pin := versions.Minors["2.5"]
-	var want []string
-	for name, vs := range coverage.Cases {
-		if slices.ContainsFunc(vs, func(v struct{ Patch, Profile string }) bool {
-			return v.Patch == pin && v.Profile == rc.DefaultProfile
-		}) {
-			want = append(want, name)
+	profiles := []string{rc.DefaultProfile}
+	for _, cs := range c.Cases() {
+		profiles = append(profiles, cs.Profile)
+	}
+	for _, vs := range coverage.Cases {
+		for _, v := range vs {
+			profiles = append(profiles, v.Profile)
 		}
 	}
-	slices.Sort(want)
-	var got []string
-	for _, cs := range c.Select("2.5", rc.DefaultProfile) {
-		got = append(got, cs.Name)
+	slices.Sort(profiles)
+	profiles = slices.Compact(profiles)
+	minors := slices.Sorted(maps.Keys(versions.Minors))
+	if len(minors) == 0 {
+		return fmt.Errorf("versions.yaml pins no minors")
 	}
-	if len(want) == 0 || !slices.Equal(got, want) {
-		return fmt.Errorf("Select(2.5, default) = %v, coverage.yaml lists %v for %s", got, want, pin)
+	for _, minor := range minors {
+		pin := versions.Minors[minor]
+		for _, profile := range profiles {
+			var want []string
+			for name, vs := range coverage.Cases {
+				if slices.ContainsFunc(vs, func(v struct{ Patch, Profile string }) bool {
+					return v.Patch == pin && v.Profile == profile
+				}) {
+					want = append(want, name)
+				}
+			}
+			slices.Sort(want)
+			var got []string
+			for _, cs := range c.Select(minor, profile) {
+				got = append(got, cs.Name)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				return fmt.Errorf("Select(%s, %s) = %v, coverage.yaml lists %v for %s", minor, profile, got, want, pin)
+			}
+			if profile == rc.DefaultProfile && len(want) == 0 {
+				return fmt.Errorf("coverage.yaml lists no %s case for %s", profile, pin)
+			}
+			if len(want) > 0 {
+				fmt.Printf("Select(%s, %s) returns the %d cases coverage.yaml lists for %s\n", minor, profile, len(got), pin)
+			}
+		}
 	}
-	fmt.Printf("loaded %d cases; Select(2.5, default) returns the %d that coverage.yaml lists for %s\n", len(c.Cases()), len(got), pin)
+	fmt.Printf("loaded %d cases\n", len(c.Cases()))
 	return nil
 }
 EOF
@@ -168,6 +199,14 @@ run_consumer() {
   go -C "$mod" run . "$(go -C "$mod" list -m -f '{{.Dir}}' "$root")"
 }
 
+# local_consumer runs the consumer against this checkout's root module, as a
+# clean consumer sees it before a root tag exists.
+local_consumer() {
+  new_consumer
+  go -C "$mod" mod edit -require="$root@v0.0.0" -replace="$root=$repo"
+  run_consumer
+}
+
 case "${1:-}" in
 main)
   # Before a root tag exists: the root module of this exact commit, as a clean
@@ -178,9 +217,7 @@ main)
     before=HEAD^
   fi
   check_runner_mod
-  new_consumer
-  go -C "$mod" mod edit -require="$root@v0.0.0" -replace="$root=$repo"
-  run_consumer
+  local_consumer
   changed=$(git -C "$repo" diff --no-renames --name-only "$before" HEAD -- runner/go.mod runner/go.sum) ||
     fail "git diff $before HEAD failed"
   if [ -z "$changed" ]; then
@@ -192,6 +229,9 @@ main)
     exit 0
   fi
   check_released_runner
+  ;;
+consumer)
+  local_consumer
   ;;
 pr)
   base=${2:?base sha}
@@ -233,7 +273,7 @@ runner-tag)
   [ "$(corpus_of "$work/bin/runner")" = "$v" ] || fail "installed runner reports another corpus version, want $v"
   ;;
 *)
-  echo "usage: $0 main [<before>] | pr <base> <head> | root-tag <tag> | runner-tag <tag>" >&2
+  echo "usage: $0 main [<before>] | consumer | pr <base> <head> | root-tag <tag> | runner-tag <tag>" >&2
   exit 2
   ;;
 esac

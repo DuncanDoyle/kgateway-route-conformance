@@ -1,7 +1,8 @@
-// Package coverage rebuilds coverage.yaml from runner reports (design §11.3).
-// A case is proven on a (patch, profile) when every request the corpus defines
-// for that minor has exactly one result in the reports of that patch and
-// profile, and every result passed or was unprovable-declared.
+// Package coverage rebuilds coverage.yaml from runner reports (design §11.3,
+// Phase 2 design §4.2). The expected results come from the corpus and the
+// matrix, not from the reports: per cell and shard, every request of every
+// case in range with the cell's profile. A case is proven on a cell when each
+// of its expected requests passed or was unprovable-declared.
 package coverage
 
 import (
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/matrix"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
 )
@@ -30,94 +32,133 @@ type Verification struct {
 	Patch, Profile string
 }
 
-// Cell is one (minor, profile) of the CI matrix, written "2.5/default".
-type Cell struct {
-	Minor, Profile string
-}
-
-func (c Cell) String() string { return c.Minor + "/" + c.Profile }
-
-// ParseCell parses "minor/profile"; the profile must match [report.ProfilePattern].
-func ParseCell(s string) (Cell, error) {
-	m, p, ok := strings.Cut(s, "/")
-	if !ok || m == "" || !report.ProfilePattern.MatchString(p) {
-		return Cell{}, fmt.Errorf("want minor/profile such as 2.5/default, got %q", s)
-	}
-	return Cell{m, p}, nil
+// result identifies one request's result in one cell.
+type result struct {
+	cell, kase, request string
 }
 
 // Build returns, per case, the patches and profiles on which it was proven.
+// cells are the matrix cells; each shard of each cell needs exactly one report.
 // Every report must come from corpus (same digest), the pinned patch of its
-// minor and the pinned charts. When expect is not empty, the reports must
-// cover exactly those cells.
-func Build(corpus *rc.Corpus, reports []*report.Report, expect []Cell) (map[string][]Verification, error) {
-	type key struct {
-		name string
-		v    Verification
+// minor and the pinned charts, and hold exactly the expected results of its shard.
+func Build(corpus *rc.Corpus, reports []*report.Report, cells []matrix.Cell) (map[string][]Verification, error) {
+	if len(cells) == 0 {
+		return nil, fmt.Errorf("no matrix cells")
 	}
-	// counts holds the results per request; bad marks a key with any result that is not a pass.
-	counts := map[key]map[string]int{}
-	bad := map[key]bool{}
-	minorOf := map[Verification]string{}
-	seen := map[Cell]bool{}
+	byName := map[string]matrix.Cell{}
+	for _, c := range cells {
+		if _, dup := byName[c.String()]; dup {
+			return nil, fmt.Errorf("matrix cell %s given twice", c)
+		}
+		byName[c.String()] = c
+	}
+	type shard struct {
+		cell string
+		i    int
+	}
+	seen := map[shard]bool{}
+	results := map[result]report.Result{}
 	for i, r := range reports {
 		h := r.Header
 		if err := checkHeader(corpus, h); err != nil {
 			return nil, fmt.Errorf("report %d: %w", i, err)
 		}
-		v := Verification{Patch: h.Kgateway, Profile: h.Profile}
-		minorOf[v] = h.Minor
-		seen[Cell{h.Minor, h.Profile}] = true
+		c, ok := byName[h.Minor+"/"+h.Profile]
+		if !ok {
+			return nil, fmt.Errorf("report %d: %s/%s is not a matrix cell", i, h.Minor, h.Profile)
+		}
+		if h.Shards != c.Shards {
+			return nil, fmt.Errorf("report %d: cell %s has %d shards in the matrix, the report says %d", i, c, c.Shards, h.Shards)
+		}
+		if h.Shard < 0 || h.Shard >= h.Shards {
+			return nil, fmt.Errorf("report %d: shard %d of %d", i, h.Shard, h.Shards)
+		}
+		sk := shard{c.String(), h.Shard}
+		if seen[sk] {
+			return nil, fmt.Errorf("report %d: a second report for shard %d of %d of cell %s", i, h.Shard, h.Shards, c)
+		}
+		seen[sk] = true
 		for _, e := range r.Requests {
-			c, ok := corpus.Case(e.Case)
-			// A case the loader skipped ("needs a newer loader") is reported as
-			// skipped and is never listed (design §11.3).
-			if !ok && loaderSkipped(corpus, e.Case) {
-				if e.Request == "" && e.Result == report.Skipped {
-					continue
-				}
-				return nil, fmt.Errorf("report %d: case %s was skipped by the loader but has result %s", i, e.Case, e.Result)
-			}
-			if !ok {
-				return nil, fmt.Errorf("report %d: case %s is not in the corpus", i, e.Case)
-			}
-			if e.Request != "" && !slices.ContainsFunc(c.Requests, func(q *rc.Request) bool { return q.Name == e.Request }) {
-				return nil, fmt.Errorf("report %d: case %s has no request %s", i, e.Case, e.Request)
-			}
-			k := key{e.Case, v}
-			if counts[k] == nil {
-				counts[k] = map[string]int{}
-			}
-			counts[k][e.Request]++
-			// A case-level entry (no request) means the case was skipped or not set up.
-			if e.Request == "" || (e.Result != report.Pass && e.Result != report.UnprovableDeclared) {
-				bad[k] = true
-			}
-		}
-	}
-	if len(expect) > 0 {
-		for _, c := range expect {
-			if !seen[c] {
-				return nil, fmt.Errorf("no report for matrix cell %s", c)
-			}
-		}
-		for c := range seen {
-			if !slices.Contains(expect, c) {
-				return nil, fmt.Errorf("report for %s, which is not a matrix cell", c)
+			if err := addResult(corpus, c, h.Shard, e, results); err != nil {
+				return nil, fmt.Errorf("report %d: %w", i, err)
 			}
 		}
 	}
 	out := map[string][]Verification{}
-	for k, n := range counts {
-		c, _ := corpus.Case(k.name)
-		if !bad[k] && complete(c, minorOf[k.v], n) {
-			out[k.name] = append(out[k.name], k.v)
+	for _, c := range cells {
+		for i := range c.Shards {
+			if !seen[shard{c.String(), i}] {
+				return nil, fmt.Errorf("no report for shard %d of %d of cell %s", i, c.Shards, c)
+			}
+		}
+		pins, err := versions.For(c.Minor)
+		if err != nil {
+			return nil, err
+		}
+		for _, cs := range corpus.Cases() {
+			if !inCell(cs, c) {
+				continue
+			}
+			proven := true
+			for _, q := range cs.Requests {
+				if _, ok := q.Expectation(c.Minor); !ok {
+					continue
+				}
+				res, ok := results[result{c.String(), cs.Name, q.Name}]
+				if !ok {
+					return nil, fmt.Errorf("cell %s: no result for case %s request %s", c, cs.Name, q.Name)
+				}
+				proven = proven && (res == report.Pass || res == report.UnprovableDeclared)
+			}
+			if proven {
+				out[cs.Name] = append(out[cs.Name], Verification{Patch: pins.Kgateway, Profile: c.Profile})
+			}
 		}
 	}
 	for _, vs := range out {
 		slices.SortFunc(vs, compare)
 	}
 	return out, nil
+}
+
+// inCell reports whether the cell runs case cs: its profile, and in range for the minor.
+func inCell(cs *rc.Case, c matrix.Cell) bool {
+	return cs.Profile == c.Profile && cs.AppliesTo(c.Minor)
+}
+
+// addResult checks one entry of a report for shard of cell c and records an expected result.
+func addResult(corpus *rc.Corpus, c matrix.Cell, shard int, e report.Entry, results map[result]report.Result) error {
+	if got := matrix.ShardOf(e.Case, c.Shards); got != shard {
+		return fmt.Errorf("case %s belongs in shard %d of %d, not %d", e.Case, got, c.Shards, shard)
+	}
+	cs, ok := corpus.Case(e.Case)
+	// A case the loader skipped ("needs a newer loader") is reported as
+	// skipped and is never listed (design §11.3).
+	if !ok && loaderSkipped(corpus, e.Case) {
+		if e.Request == "" && e.Result == report.Skipped {
+			return nil
+		}
+		return fmt.Errorf("case %s was skipped by the loader but has result %s", e.Case, e.Result)
+	}
+	if !ok {
+		return fmt.Errorf("case %s is not in the corpus", e.Case)
+	}
+	i := slices.IndexFunc(cs.Requests, func(q *rc.Request) bool { return q.Name == e.Request })
+	if i < 0 {
+		return fmt.Errorf("case %s has no request %q", e.Case, e.Request)
+	}
+	if _, expected := cs.Requests[i].Expectation(c.Minor); !expected || !inCell(cs, c) {
+		if e.Result != report.Skipped {
+			return fmt.Errorf("cell %s: unexpected result %s for case %s request %s", c, e.Result, e.Case, e.Request)
+		}
+		return nil
+	}
+	k := result{c.String(), e.Case, e.Request}
+	if _, dup := results[k]; dup {
+		return fmt.Errorf("cell %s: two results for case %s request %s", c, e.Case, e.Request)
+	}
+	results[k] = e.Result
+	return nil
 }
 
 // checkHeader checks that a report comes from corpus, the pinned patch and the pinned charts.
@@ -148,22 +189,6 @@ func checkHeader(corpus *rc.Corpus, h report.Header) error {
 // loaderSkipped reports whether the loader skipped the case name.
 func loaderSkipped(corpus *rc.Corpus, name string) bool {
 	return slices.ContainsFunc(corpus.Skipped(), func(s rc.Skip) bool { return s.Case == name })
-}
-
-// complete reports whether every request of c that applies to minor has
-// exactly one result, and no other request has one.
-func complete(c *rc.Case, minor string, counts map[string]int) bool {
-	n := 0
-	for _, r := range c.Requests {
-		if _, ok := r.Expectation(minor); !ok {
-			continue
-		}
-		if counts[r.Name] != 1 {
-			return false
-		}
-		n++
-	}
-	return n > 0 && n == len(counts)
 }
 
 // Write writes cov in the format of the committed coverage.yaml.

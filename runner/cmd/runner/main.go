@@ -1,12 +1,12 @@
 // Command runner is the reference runner of the kgateway route conformance corpus.
 //
 //	runner version
-//	runner run -minor 2.5 [-profile default] [-case a,b] [-out report.yaml]
+//	runner run -minor 2.5 [-profile default] [-case a,b] [-shard i -shards n] [-out report.yaml]
 //	           [-diagnostics dir] [-chart-crds ref@version] [-chart-kgateway ref@version]
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
 //	runner admission -minor 2.5 [-case a,b] [-chart-crds ref@version]
 //	           [-workdir dir] [-cluster-name name] [-keep-cluster]
-//	runner coverage -reports dir -expect 2.5/default [-expect minor/profile ...] [-out coverage.yaml]
+//	runner coverage -reports dir -expect 2.5/default[/shards] [-expect ...] [-out coverage.yaml]
 //
 // "run" creates a kind cluster for the minor with its own kubeconfig file in
 // the work directory, runs the cases and deletes the cluster.
@@ -51,7 +51,7 @@ func main() {
 func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: runner version | runner run -minor <minor> [flags] | runner admission -minor <minor> [flags]"+
-			" | runner coverage -reports <dir> -expect <minor>/<profile> [-expect ...] [-out file]")
+			" | runner coverage -reports <dir> -expect <minor>/<profile>[/<shards>] [-expect ...] [-out file]")
 		return 2
 	}
 	bi, ok := debug.ReadBuildInfo()
@@ -84,6 +84,8 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	minor := fl.String("minor", "", "kgateway minor to run, such as 2.5 (required)")
 	profile := fl.String("profile", rc.DefaultProfile, "profile to run")
 	cases := fl.String("case", "", "comma-separated case names; empty runs all")
+	shard := fl.Int("shard", 0, "run only the cases in this shard, from 0")
+	shards := fl.Int("shards", 1, "number of shards of the cell")
 	out := fl.String("out", "", "report file; empty writes to stdout")
 	diag := fl.String("diagnostics", "diagnostics", "directory for the diagnostics of failed cases; empty saves none")
 	crds := fl.String("chart-crds", "", "override the kgateway-crds chart as ref@version")
@@ -96,6 +98,10 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 	}
 	if *minor == "" || fl.NArg() != 0 {
 		fmt.Fprintln(stderr, "run: -minor is required and takes no arguments")
+		return 2
+	}
+	if *shards < 1 || *shard < 0 || *shard >= *shards {
+		fmt.Fprintf(stderr, "run: -shard %d -shards %d: want 0 <= shard < shards\n", *shard, *shards)
 		return 2
 	}
 	if !report.ProfilePattern.MatchString(*profile) {
@@ -126,6 +132,7 @@ func runCmd(ctx context.Context, args []string, bi *debug.BuildInfo, stdout, std
 		Corpus: corpus, Minor: *minor, Profile: *profile, Pins: pins, Charts: charts,
 		Installer:      newInstaller(*work, *name, stderr, *keep),
 		DiagnosticsDir: *diag,
+		Shard:          *shard, Shards: *shards,
 		Header: report.Header{CorpusVersion: report.CorpusVersion(bi), CorpusDigest: digest,
 			RunnerVersion: report.RunnerVersion(bi)},
 	}

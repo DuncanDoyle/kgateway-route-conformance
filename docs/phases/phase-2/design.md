@@ -140,7 +140,7 @@ A workflow fixture test covers a multi-shard cell, an unsharded weighted cell, a
 
 ### 4.4 Reports as artifacts
 
-Shard reports are kept with `retention-days: 90`. The coverage job uploads one artifact per minor, `reports-<minor>`, with that minor's reports. A tag's reports are attached to its release (§8), so they outlive the retention.
+Shard reports are kept with `retention-days: 90`. Once the coverage job passes, a `reports` job per minor uploads `reports-<minor>` with that minor's shard reports, also for 90 days. A tag's reports are attached to its release (§8), so they outlive the retention.
 
 ### 4.5 Release check
 
