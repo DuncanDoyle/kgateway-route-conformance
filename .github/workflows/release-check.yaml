@@ -1,6 +1,7 @@
 # release-check of design §11.4, with GOWORK=off. On every push to main it is
-# the pre-tag gate on that exact commit. It runs on every PR; the script checks
-# only a release PR, one that changes runner/go.mod or runner/go.sum. After a
+# the pre-tag gate on that exact commit. On every PR it runs the consumer check
+# (Phase 2 design §4.5); the release checks run only on a release PR, one that
+# changes runner/go.mod or runner/go.sum. After a
 # tag it checks the published module (CONTRIBUTING.md).
 name: release-check
 
@@ -34,6 +35,10 @@ jobs:
         with:
           go-version-file: ${{ startsWith(github.ref, 'refs/tags/v') && 'go.mod' || 'runner/go.mod' }}
           cache: false
+      # The clean-consumer check of the pre-tag gate, on this PR's root module.
+      - name: Consumer
+        if: ${{ github.event_name == 'pull_request' }}
+        run: .github/scripts/release-check.sh consumer
       - name: Release PR
         if: ${{ github.event_name == 'pull_request' }}
         env:

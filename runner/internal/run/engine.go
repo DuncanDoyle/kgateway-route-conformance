@@ -12,6 +12,7 @@ import (
 	rc "github.com/DuncanDoyle/kgateway-route-conformance"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/classify"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/gate"
+	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/matrix"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/nolistener"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/internal/report"
 	"github.com/DuncanDoyle/kgateway-route-conformance/runner/versions"
@@ -42,6 +43,9 @@ type Engine struct {
 	Charts *versions.Charts
 	// Cases limits the run to these case names; empty runs all.
 	Cases []string
+	// Shard and Shards limit the run to the cases with matrix.ShardOf(name, Shards) == Shard.
+	// Shards 0 means 1.
+	Shard, Shards int
 	// Header is copied into the report; the engine fills the version fields it knows.
 	Header report.Header
 	// DiagnosticsDir receives the diagnostics of failed cases; empty saves none.
@@ -77,6 +81,9 @@ func (e *Engine) defaults() {
 	}
 	if e.Profile == "" {
 		e.Profile = rc.DefaultProfile
+	}
+	if e.Shards == 0 {
+		e.Shards = 1
 	}
 }
 
@@ -123,12 +130,13 @@ func (e *Engine) Run(ctx context.Context) (*report.Report, error) {
 }
 
 func (e *Engine) wanted(name string) bool {
-	return len(e.Cases) == 0 || slices.Contains(e.Cases, name)
+	return (len(e.Cases) == 0 || slices.Contains(e.Cases, name)) && matrix.ShardOf(name, e.Shards) == e.Shard
 }
 
 func (e *Engine) header() report.Header {
 	h := e.Header
 	h.Minor, h.Profile = e.Minor, e.Profile
+	h.Shard, h.Shards = e.Shard, e.Shards
 	h.Kgateway = e.Pins.Kgateway
 	if e.Charts != nil {
 		// Overridden charts are not the pinned release.

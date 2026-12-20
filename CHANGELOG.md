@@ -19,10 +19,13 @@ Expectations are never edited to make a consumer pass.
 ### Changed
 
 - **Pinned patches** are now v2.3.11, v2.4.9 and v2.5.3 (D-046). `coverage.yaml` lists results on these patches only, so v2.4.8 and v2.5.2 are no longer covered.
+- **`runner coverage`** derives the expected results from the corpus and the matrix. It rejects a report with the wrong `shards`, a case in the wrong shard, a missing shard, and a missing, unexpected or duplicate result. `-expect` takes `minor/profile[/shards]`. Reports without `shards` (from `runner/v0.1.0`) are rejected.
+- **`release-check`** compares `Select(minor, profile)` with `coverage.yaml` for every pinned minor and profile, and runs that consumer check on every PR.
 
 ### Added
 
 - **kgateway 2.3 and 2.4**: the runner installs both minors, and CI proves every case in range on them in the default profile.
+- **Shards**: `runner run -shard i -shards n` runs the cases whose FNV-1a name hash mod `n` is `i`; the report header holds `shard` and `shards`. A matrix cell may set `shards`.
 
 ## [0.1.0] - 2026-12-17
 

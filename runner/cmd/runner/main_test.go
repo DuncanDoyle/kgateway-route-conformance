@@ -33,6 +33,9 @@ func TestRunUsage(t *testing.T) {
 		{[]string{"run", "-minor", "9.9"}, 1},
 		{[]string{"run", "-minor", "2.5", "-chart-crds", "no-version"}, 2},
 		{[]string{"run", "-minor", "2.5", "-profile", "my profile"}, 2},
+		{[]string{"run", "-minor", "2.5", "-shards", "0"}, 2},
+		{[]string{"run", "-minor", "2.5", "-shard", "2", "-shards", "2"}, 2},
+		{[]string{"run", "-minor", "2.5", "-shard", "-1"}, 2},
 	}
 	for _, tt := range tests {
 		var out, errOut bytes.Buffer
@@ -90,7 +93,7 @@ func TestChartOverrides(t *testing.T) {
 func TestUsageShowsExpect(t *testing.T) {
 	var out, errOut bytes.Buffer
 	realMain(context.Background(), nil, &out, &errOut)
-	if !strings.Contains(errOut.String(), "runner coverage -reports <dir> -expect <minor>/<profile>") {
+	if !strings.Contains(errOut.String(), "runner coverage -reports <dir> -expect <minor>/<profile>[/<shards>]") {
 		t.Errorf("usage %q", errOut.String())
 	}
 }

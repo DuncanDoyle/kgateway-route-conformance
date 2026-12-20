@@ -44,8 +44,8 @@ Design changes without a decisions.md entry and owner approval; new cases, HTTPS
 
 ### Queue
 - [x] Checks on kind: v2.3.11 and v2.4.9 install; admin, gate, port-forward — all three minors install; every request passed (13/14/14 cases); status race on 2.3 and 2.4 (D-047)
-- [ ] 2.1a: pin move, runner files 2.3 and 2.4, guards, matrix cells, Phase 1 cases on all three minors ← CURRENT
-- [ ] 2.1b: shards, coverage over shards, report artifacts, release-check per cell and consumer mode, run time
+- [x] 2.1a: pin move, runner files 2.3 and 2.4, guards, matrix cells, Phase 1 cases on all three minors — #13, 4fc79c7
+- [ ] 2.1b: shards, coverage over shards, report artifacts, release-check per cell and consumer mode, run time ← CURRENT
 
 ## Program
 Waiting on: none
