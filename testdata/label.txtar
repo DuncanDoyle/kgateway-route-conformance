@@ -1,12 +1,12 @@
 Label delegation, including the wildcard namespace "all". Adapted from kgateway
-v2.5.2 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml:
+v2.5.3 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml:
 own Gateway, parentRefs rewritten, one marker Service per forwarding rule.
 
 -- cases/label-based/case.yaml --
 schemaVersion: v1alpha1
 name: label-based
 description: A parent selects children by label, in its own namespace, in a named namespace and in every namespace.
-source: {repo: kgateway-dev/kgateway, path: pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml, ref: v2.5.2}
+source: {repo: kgateway-dev/kgateway, path: pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml, ref: v2.5.3}
 kgateway: {min: "2.5"}
 features: [delegation]
 resources: [gateway.yaml, routes.yaml]
@@ -41,7 +41,7 @@ spec:
   listeners:
     - {name: http, port: 8080, protocol: HTTP}
 -- cases/label-based/routes.yaml --
-# Adapted from kgateway v2.5.2 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml
+# Adapted from kgateway v2.5.3 pkg/kgateway/translator/gateway/testutils/inputs/delegation/label_based.yaml
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

@@ -69,3 +69,11 @@ func TestWrite(t *testing.T) {
 		t.Errorf("entry: %+v\n%s", e, buf.String())
 	}
 }
+
+// The root module's profile-name guard copies ProfilePattern; keep the two equal.
+func TestProfilePatternMatchesRoot(t *testing.T) {
+	const root = `^[A-Za-z0-9][A-Za-z0-9_.,=-]*$` // profiles_test.go in the root module
+	if ProfilePattern.String() != root {
+		t.Errorf("ProfilePattern = %s; update profilePattern in the root module's profiles_test.go to match", ProfilePattern)
+	}
+}

@@ -27,13 +27,29 @@ func TestPatchMatchesRootModule(t *testing.T) {
 	}
 }
 
-func TestPins25(t *testing.T) {
-	p, err := For("2.5")
-	if err != nil {
-		t.Fatal(err)
+// Every minor the root module pins needs a runner file.
+func TestEveryRootMinorHasFile(t *testing.T) {
+	for _, minor := range routeconformance.Minors() {
+		if _, err := For(minor); err != nil {
+			t.Errorf("%s: %v", minor, err)
+		}
 	}
-	if p.Kgateway != "v2.5.2" || p.GatewayAPI.Version != "v1.7.0" || p.Kind.Version != "v0.33.0" {
-		t.Errorf("unexpected pins: %+v", p)
+}
+
+func TestPins(t *testing.T) {
+	want := map[string][2]string{
+		"2.3": {"v2.3.11", "v1.5.1"},
+		"2.4": {"v2.4.9", "v1.6.1"},
+		"2.5": {"v2.5.3", "v1.7.0"},
+	}
+	for minor, w := range want {
+		p, err := For(minor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Kgateway != w[0] || p.GatewayAPI.Version != w[1] || p.Kind.Version != "v0.33.0" {
+			t.Errorf("%s: unexpected pins: %+v", minor, p)
+		}
 	}
 }
 

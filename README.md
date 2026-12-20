@@ -26,7 +26,7 @@ The model is the [Gateway API conformance suite](https://gateway-api.sigs.k8s.io
 
 ## Status
 
-**Phase 1, before the first tag.** The schema, the loader, the runner and 14 seed cases are in place, and all cases pass on kgateway v2.5.2. The first tag, `v0.1.0`, waits for the phase review and covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2. See [`docs/roadmap.md`](docs/roadmap.md), [`docs/phase-status.md`](docs/phase-status.md) and [`CHANGELOG.md`](CHANGELOG.md).
+**Phase 2 in progress.** `v0.1.0` (cases on kgateway v2.5.2) is released. On `main`, CI proves the cases on kgateway v2.3.11, v2.4.9 and v2.5.3; the next release, `v0.2.0`, adds the rest of the seed cases, HTTPS, the weighted profile and the capture bundle. `v0.2.0` no longer covers v2.4.8 or v2.5.2. See [`docs/roadmap.md`](docs/roadmap.md), [`docs/phase-status.md`](docs/phase-status.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Using the cases
 
@@ -68,9 +68,9 @@ To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 | Minor | Pinned patch | Gateway API CRDs | Status |
 |---|---|---|---|
-| 2.3 | v2.3.11 | v1.5.1 | Planned (Phase 2) |
-| 2.4 | v2.4.8 | v1.6.1 | Planned (Phase 2) |
-| 2.5 | v2.5.2 | v1.7.0 | Proven, default profile |
+| 2.3 | v2.3.11 | v1.5.1 | Proven, default profile (on `main`) |
+| 2.4 | v2.4.9 | v1.6.1 | Proven, default profile (on `main`) |
+| 2.5 | v2.5.3 | v1.7.0 | Proven, default profile (on `main`) |
 
 ## Development notes
 

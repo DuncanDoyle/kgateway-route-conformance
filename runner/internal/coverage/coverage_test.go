@@ -31,7 +31,7 @@ func fullReport(t *testing.T, corpus *rc.Corpus, profile string) *report.Report 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &report.Report{Header: report.Header{Kgateway: "v2.5.2", Profile: profile, Minor: "2.5", CorpusDigest: digest}}
+	r := &report.Report{Header: report.Header{Kgateway: "v2.5.3", Profile: profile, Minor: "2.5", CorpusDigest: digest}}
 	for _, c := range corpus.Cases() {
 		for _, q := range c.Requests {
 			if _, ok := q.Expectation("2.5"); ok {
@@ -185,9 +185,9 @@ func TestMatrixCells(t *testing.T) {
 }
 
 func TestOrderAndEmpty(t *testing.T) {
-	vs := []Verification{{"v2.5.10", "default"}, {"v2.5.2", "weighted"}, {"v2.5.2", "default"}}
+	vs := []Verification{{"v2.5.10", "default"}, {"v2.5.3", "weighted"}, {"v2.5.3", "default"}}
 	slices.SortFunc(vs, compare)
-	want := []Verification{{"v2.5.2", "default"}, {"v2.5.2", "weighted"}, {"v2.5.10", "default"}}
+	want := []Verification{{"v2.5.3", "default"}, {"v2.5.3", "weighted"}, {"v2.5.10", "default"}}
 	if !slices.Equal(vs, want) {
 		t.Errorf("order %v", vs)
 	}
@@ -248,7 +248,7 @@ func TestLoaderSkippedCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	mk := func(newer report.Entry) *report.Report {
-		r := &report.Report{Header: report.Header{Kgateway: "v2.5.2", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
+		r := &report.Report{Header: report.Header{Kgateway: "v2.5.3", Profile: "default", Minor: "2.5", CorpusDigest: digest}}
 		r.Add(report.Entry{Case: "known", Request: "miss", Minor: "2.5", Result: report.Pass})
 		r.Add(newer)
 		return r

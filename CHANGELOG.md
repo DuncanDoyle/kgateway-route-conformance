@@ -16,6 +16,14 @@ Expectations are never edited to make a consumer pass.
 
 ## [Unreleased]
 
+### Changed
+
+- **Pinned patches** are now v2.3.11, v2.4.9 and v2.5.3 (D-046). `coverage.yaml` lists results on these patches only, so v2.4.8 and v2.5.2 are no longer covered.
+
+### Added
+
+- **kgateway 2.3 and 2.4**: the runner installs both minors, and CI proves every case in range on them in the default profile.
+
 ## [0.1.0] - 2026-12-17
 
 Released as root `v0.1.0`; `runner/v0.1.0` follows once `runner/go.mod` requires it. This release covers kgateway 2.5 only; 2.3 and 2.4 follow in Phase 2.
